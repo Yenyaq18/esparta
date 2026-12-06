@@ -4,7 +4,6 @@
 import { request, descargarPdf } from "./http";
 
 export const api = {
-  loginEstudiante: (usuario, clave) => request("login_est", { usuario, clave }),
   getNotas: (nombre, salon) => request("get_notas", { nombre, salon }),
   getAsistencia: (nombre, salon) => request("get_asist", { nombre, salon }),
   // Notas + asistencia en una sola llamada (Dashboard)  ->  { notas, asistencia }

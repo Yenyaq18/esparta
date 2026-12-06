@@ -1,7 +1,15 @@
 // Cliente HTTP compartido por api.js, apiAdmin.js y apiDirector.js
-// URL del backend Node:  VITE_API_URL=http://localhost:3000/api   (archivo .env del frontend)
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+// URL del backend Node: VITE_API_URL=https://espartaback.onrender.com/api (o http://localhost:3000/api en local)
+const rawApiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+const API_URL = rawApiUrl || (import.meta.env.DEV ? "http://localhost:3000/api" : "https://espartaback.onrender.com/api");
 const STORAGE_KEY = "academia_session";
+
+function exigirApiUrl() {
+  if (!API_URL) {
+    throw new Error("Falta configurar la variable VITE_API_URL en el despliegue del frontend.");
+  }
+  return API_URL;
+}
 
 function tokenGuardado() {
   try {
@@ -34,18 +42,23 @@ function revisarSesion(res) {
 }
 
 export async function request(action, params = {}, method = "GET") {
+  const base = exigirApiUrl();
   const query = armarQuery(action, params);
   let res;
   try {
     if (method === "GET") {
-      const url = new URL(API_URL);
+      const url = new URL(base);
       Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
       res = await fetch(url.toString(), { headers: cabeceras() });
     } else {
-      res = await fetch(API_URL, { method: "POST", headers: cabeceras(), body: new URLSearchParams(query) });
+      res = await fetch(base, { method: "POST", headers: cabeceras(), body: new URLSearchParams(query) });
     }
   } catch {
-    throw new Error("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm run dev)?");
+    throw new Error(
+      import.meta.env.DEV
+        ? "No se pudo conectar con el servidor. ¿Está corriendo el backend (npm run dev)?"
+        : "No se pudo conectar con el servidor. Verifica que el backend esté activo y permita CORS."
+    );
   }
 
   revisarSesion(res);
@@ -61,13 +74,13 @@ export async function request(action, params = {}, method = "GET") {
 
 // Descarga un PDF generado por el backend (usa la sesión para autorizar)
 export async function descargarPdf(action, params = {}, nombreSugerido = "documento.pdf") {
-  const url = new URL(API_URL);
+  const url = new URL(exigirApiUrl());
   Object.entries(armarQuery(action, params)).forEach(([k, v]) => url.searchParams.set(k, v));
   let res;
   try {
     res = await fetch(url.toString(), { headers: cabeceras() });
   } catch {
-    throw new Error("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm run dev)?");
+    throw new Error("No se pudo conectar con el servidor para generar el PDF.");
   }
   revisarSesion(res);
   if (!(res.headers.get("content-type") || "").includes("application/pdf")) {

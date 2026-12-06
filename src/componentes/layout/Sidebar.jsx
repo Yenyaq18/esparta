@@ -2,11 +2,13 @@
 import { Box, Typography } from "@mui/material";
 import { NavLink, useLocation } from "react-router-dom";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
+import LockResetRoundedIcon from "@mui/icons-material/LockResetRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import { adminMenuItems, directorMenuItems, studentMenuItems } from "../../data/menuItems";
 import { useAuth } from "../../hooks/useAuth";
 import { COLORS } from "../../utils/constants";
+import CambiarClaveModal from "../auth/CambiarClaveModal";
 
 const LOGO_URL = "https://i.imgur.com/8Nmku28.png";
 
@@ -19,6 +21,7 @@ export default function Sidebar({ role = "estudiante" }) {
   const [bimestresOpen, setBimestresOpen] = useState(
     location.pathname.startsWith("/estudiante/bimestre/")
   );
+  const [claveOpen, setClaveOpen] = useState(false);
 
   return (
     <Box
@@ -173,6 +176,30 @@ export default function Sidebar({ role = "estudiante" }) {
       </Box>
 
       <Box
+        onClick={() => setClaveOpen(true)}
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 1.4,
+          px: 3,
+          py: 1,
+          mx: 2,
+          mt: 1,
+          borderTop: "1px solid rgba(255,255,255,0.2)",
+          flexShrink: 0,
+          borderRadius: "8px",
+          color: "rgba(255,255,255,0.82)",
+          fontSize: "0.84rem",
+          fontWeight: 600,
+          cursor: "pointer",
+          "&:hover": { backgroundColor: "rgba(255,255,255,0.12)", color: "#FFFFFF" },
+        }}
+      >
+        <LockResetRoundedIcon sx={{ fontSize: 21 }} />
+        Cambiar contraseña
+      </Box>
+
+      <Box
         onClick={logout}
         sx={{
           display: "flex",
@@ -181,8 +208,6 @@ export default function Sidebar({ role = "estudiante" }) {
           px: 3,
           py: 1.1,
           mx: 2,
-          mt: 1,
-          borderTop: "1px solid rgba(255,255,255,0.2)",
           flexShrink: 0,
           borderRadius: "8px",
           color: "rgba(255,255,255,0.76)",
@@ -195,6 +220,8 @@ export default function Sidebar({ role = "estudiante" }) {
         <LogoutRoundedIcon sx={{ fontSize: 22 }} />
         Cerrar sesión
       </Box>
+
+      <CambiarClaveModal open={claveOpen} onClose={() => setClaveOpen(false)} />
     </Box>
   );
 }
