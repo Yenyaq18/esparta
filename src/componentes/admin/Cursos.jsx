@@ -54,16 +54,50 @@ const aFecha = (ddmmyyyy) => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
+const formatearTamano = (bytes) => {
+  const n = Number(bytes || 0);
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const agruparDocumentosPorCurso = (docs = []) => {
+  const mapa = {};
+  for (const doc of docs) {
+    if (!mapa[doc.curso]) mapa[doc.curso] = [];
+    mapa[doc.curso].push(doc);
+  }
+  return mapa;
+};
+
 export default function Cursos() {
   const { user } = useAuth();
   const { salones: alumnosPorSalon } = useAlumnosPorSalon();
   const [config, setConfig] = useState({ cursos: [], salones: [], bimestres: [] });
+  const [archivosPdfCargados, setArchivosPdfCargados] = useState({});
+  const [subiendoCurso, setSubiendoCurso] = useState(null);
+  const [cargandoDocs, setCargandoDocs] = useState(true);
+
+  const cargarDocumentos = () => {
+    setCargandoDocs(true);
+    return apiAdmin
+      .listarDocumentos()
+      .then((res) => setArchivosPdfCargados(agruparDocumentosPorCurso(res.documentos || [])))
+      .catch((err) =>
+        setMensajeNotif({
+          open: true,
+          texto: err.message || "No se pudieron cargar los documentos guardados.",
+          tipo: "error",
+        })
+      )
+      .finally(() => setCargandoDocs(false));
+  };
 
   useEffect(() => {
     apiAdmin
       .getConfig(user?.profesor)
       .then((res) => setConfig({ cursos: res.cursos || [], salones: res.salones || [], bimestres: res.bimestres || [] }))
       .catch(() => {});
+    cargarDocumentos();
   }, [user]);
 
   // Avance = porcentaje transcurrido del bimestre habilitado
@@ -83,9 +117,7 @@ export default function Cursos() {
   const [busqueda, setBusqueda] = useState("");
   const [filtroTab, setFiltroTab] = useState("TODOS");
   const [cursoSeleccionado, setCursoSeleccionado] = useState(null);
-
-  // Almacena una lista/arreglo de PDFs por cada curso: { "Matemática": [ { nombre, fileUrl }, ... ] }
-  const [archivosPdfCargados, setArchivosPdfCargados] = useState({});
+  const cursoSeleccionadoRef = useRef(null);
 
   const [mensajeNotif, setMensajeNotif] = useState({ open: false, texto: "", tipo: "success" });
   const fileInputRef = useRef(null);
@@ -97,6 +129,7 @@ export default function Cursos() {
 
   // Abrir el explorador de archivos
   const abrirExploradorPDF = (nombreCurso) => {
+    cursoSeleccionadoRef.current = nombreCurso;
     setCursoSeleccionado(nombreCurso);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -104,12 +137,15 @@ export default function Cursos() {
     }
   };
 
-  // Manejar la carga de múltiples archivos seleccionados desde el escritorio
-  const manejarSubidaPDF = (e) => {
-    const archivos = Array.from(e.target.files);
-    if (archivos.length === 0) return;
+  // Subir múltiples archivos PDF al servidor y guardarlos en base de datos
+  const manejarSubidaPDF = async (e) => {
+    const archivos = Array.from(e.target.files || []);
+    const cursoDestino = cursoSeleccionadoRef.current || cursoSeleccionado;
+    if (archivos.length === 0 || !cursoDestino) return;
 
-    const pdfsValidos = archivos.filter((a) => a.type === "application/pdf");
+    const pdfsValidos = archivos.filter(
+      (a) => a.type === "application/pdf" || a.name.toLowerCase().endsWith(".pdf")
+    );
 
     if (pdfsValidos.length === 0) {
       setMensajeNotif({
@@ -120,41 +156,89 @@ export default function Cursos() {
       return;
     }
 
-    // Crear objetos con URL local para permitir la descarga posterior
-    const nuevosPdfs = pdfsValidos.map((archivo) => ({
-      nombre: archivo.name,
-      fileUrl: URL.createObjectURL(archivo),
-      tamano: (archivo.size / 1024 / 1024).toFixed(2) + " MB",
-    }));
+    const muyGrandes = pdfsValidos.filter((a) => a.size > 10 * 1024 * 1024);
+    if (muyGrandes.length > 0) {
+      setMensajeNotif({
+        open: true,
+        texto: `El archivo "${muyGrandes[0].name}" supera el límite de 10 MB por PDF.`,
+        tipo: "error",
+      });
+      return;
+    }
 
-    setArchivosPdfCargados((prev) => ({
-      ...prev,
-      [cursoSeleccionado]: [...(prev[cursoSeleccionado] || []), ...nuevosPdfs],
-    }));
+    setSubiendoCurso(cursoDestino);
+    let subidos = 0;
+    let ultimoError = "";
+    for (const archivo of pdfsValidos) {
+      try {
+        const res = await apiAdmin.subirDocumento(cursoDestino, archivo);
+        if (res.documento) {
+          setArchivosPdfCargados((prev) => ({
+            ...prev,
+            [cursoDestino]: [res.documento, ...(prev[cursoDestino] || [])],
+          }));
+        }
+        subidos++;
+      } catch (err) {
+        ultimoError = err.message || "Error al subir documento.";
+      }
+    }
+    setSubiendoCurso(null);
 
-    setMensajeNotif({
-      open: true,
-      texto: `¡Se agregaron ${nuevosPdfs.length} PDF(s) a ${cursoSeleccionado}!`,
-      tipo: "success",
-    });
+    if (subidos > 0 && !ultimoError) {
+      setMensajeNotif({
+        open: true,
+        texto: `¡Se guardaron ${subidos} PDF(s) en ${cursoDestino}!`,
+        tipo: "success",
+      });
+    } else if (subidos > 0) {
+      setMensajeNotif({
+        open: true,
+        texto: `Se guardaron ${subidos} PDF(s), pero hubo un error: ${ultimoError}`,
+        tipo: "warning",
+      });
+    } else {
+      setMensajeNotif({
+        open: true,
+        texto: ultimoError || "No se pudo guardar el documento.",
+        tipo: "error",
+      });
+    }
   };
 
-  // Función para descargar el archivo nuevamente al escritorio
-  const descargarPDF = (pdfObj) => {
-    const link = document.createElement("a");
-    link.href = pdfObj.fileUrl;
-    link.download = pdfObj.nombre;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  // Descargar el PDF real almacenado en la base de datos
+  const descargarPDF = async (pdfObj) => {
+    try {
+      await apiAdmin.descargarDocumento(pdfObj.id, pdfObj.nombre);
+    } catch (err) {
+      setMensajeNotif({
+        open: true,
+        texto: err.message || "No se pudo descargar el PDF.",
+        tipo: "error",
+      });
+    }
   };
 
-  // Función para eliminar un PDF específico
-  const eliminarPDF = (nombreCurso, indiceEliminar) => {
-    setArchivosPdfCargados((prev) => ({
-      ...prev,
-      [nombreCurso]: prev[nombreCurso].filter((_, index) => index !== indiceEliminar),
-    }));
+  // Eliminar un PDF específico de la base de datos
+  const eliminarPDF = async (nombreCurso, pdfObj) => {
+    try {
+      await apiAdmin.eliminarDocumento(pdfObj.id);
+      setArchivosPdfCargados((prev) => ({
+        ...prev,
+        [nombreCurso]: (prev[nombreCurso] || []).filter((doc) => doc.id !== pdfObj.id),
+      }));
+      setMensajeNotif({
+        open: true,
+        texto: `Documento "${pdfObj.nombre}" eliminado.`,
+        tipo: "info",
+      });
+    } catch (err) {
+      setMensajeNotif({
+        open: true,
+        texto: err.message || "No se pudo eliminar el documento.",
+        tipo: "error",
+      });
+    }
   };
 
   const cursosFiltrados = CAT_CURSOS.filter((curso) => {
@@ -307,9 +391,9 @@ export default function Cursos() {
                         <Typography sx={{ fontSize: "0.7rem", color: COLORS.slate, fontWeight: 700, textTransform: "uppercase" }}>
                           Archivos Adjuntos ({listaPdfs.length}):
                         </Typography>
-                        {listaPdfs.map((pdf, idx) => (
+                        {listaPdfs.map((pdf) => (
                           <Box
-                            key={idx}
+                            key={pdf.id}
                             sx={{
                               display: "flex",
                               alignItems: "center",
@@ -321,13 +405,14 @@ export default function Cursos() {
                             }}
                           >
                             <Box sx={{ display: "flex", alignItems: "center", gap: 1, overflow: "hidden" }}>
-                              <PictureAsPdfRoundedIcon sx={{ color: "#DC2626", fontSize: 18 }} />
+                              <PictureAsPdfRoundedIcon sx={{ color: "#DC2626", fontSize: 18, flexShrink: 0 }} />
                               <Box sx={{ overflow: "hidden" }}>
                                 <Typography sx={{ fontSize: "0.75rem", color: "#991B1B", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                   {pdf.nombre}
                                 </Typography>
                                 <Typography sx={{ fontSize: "0.65rem", color: "#B91C1C" }}>
-                                  {pdf.tamano}
+                                  {formatearTamano(pdf.tamano_bytes)}
+                                  {pdf.creado_en ? ` · ${String(pdf.creado_en).slice(0, 10).split("-").reverse().join("/")}` : ""}
                                 </Typography>
                               </Box>
                             </Box>
@@ -340,7 +425,7 @@ export default function Cursos() {
                                 </IconButton>
                               </Tooltip>
                               <Tooltip title="Eliminar archivo">
-                                <IconButton size="small" onClick={() => eliminarPDF(curso.nombre, idx)}>
+                                <IconButton size="small" onClick={() => eliminarPDF(curso.nombre, pdf)}>
                                   <DeleteOutlineRoundedIcon sx={{ fontSize: 16, color: "#991B1B" }} />
                                 </IconButton>
                               </Tooltip>
@@ -348,6 +433,12 @@ export default function Cursos() {
                           </Box>
                         ))}
                       </Box>
+                    )}
+
+                    {cargandoDocs && listaPdfs.length === 0 && (
+                      <Typography sx={{ fontSize: "0.72rem", color: COLORS.slate, mb: 1.5 }}>
+                        Cargando documentos guardados...
+                      </Typography>
                     )}
 
                     {/* Progreso del Curso */}
@@ -386,11 +477,11 @@ export default function Cursos() {
                       variant="outlined"
                       size="small"
                       startIcon={<PictureAsPdfRoundedIcon sx={{ color: "#E11D48" }} />}
-                      disabled={!asignado}
+                      disabled={!asignado || subiendoCurso === curso.nombre}
                       onClick={() => abrirExploradorPDF(curso.nombre)}
                       sx={{ flex: 1, fontSize: "0.75rem", textTransform: "none" }}
                     >
-                      Subir PDFs
+                      {subiendoCurso === curso.nombre ? "Guardando PDF..." : "Subir PDFs"}
                     </Button>
                   </Box>
                 </Box>

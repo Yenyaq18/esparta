@@ -101,3 +101,62 @@ export async function descargarPdf(action, params = {}, nombreSugerido = "docume
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
 }
+
+export async function subirArchivo(action, formData) {
+  const url = new URL(exigirApiUrl());
+  url.searchParams.set("action", action);
+  let res;
+  try {
+    res = await fetch(url.toString(), {
+      method: "POST",
+      headers: cabeceras(),
+      body: formData,
+    });
+  } catch {
+    throw new Error(
+      import.meta.env.DEV
+        ? "No se pudo conectar con el servidor. ¿Está corriendo el backend (npm run dev)?"
+        : "No se pudo conectar con el servidor. Verifica que el backend esté activo y permita CORS."
+    );
+  }
+  revisarSesion(res);
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error("Respuesta inválida del servidor.");
+  }
+  if (!data.ok) throw new Error(data.error || "No se pudo subir el archivo.");
+  return data;
+}
+
+export async function descargarArchivo(action, params = {}, nombreSugerido = "archivo") {
+  const url = new URL(exigirApiUrl());
+  Object.entries(armarQuery(action, params)).forEach(([k, v]) => url.searchParams.set(k, v));
+  let res;
+  try {
+    res = await fetch(url.toString(), { headers: cabeceras() });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor para descargar el archivo.");
+  }
+  revisarSesion(res);
+  const disp = res.headers.get("content-disposition") || "";
+  if (!res.ok || !disp) {
+    let msg = "No se pudo descargar el archivo.";
+    try {
+      const json = await res.json();
+      msg = json.error || msg;
+    } catch {
+      /* respuesta sin JSON */
+    }
+    throw new Error(msg);
+  }
+  const archivo = /filename="?([^"]+)"?/i.exec(disp)?.[1] || nombreSugerido;
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(await res.blob());
+  enlace.download = archivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+}

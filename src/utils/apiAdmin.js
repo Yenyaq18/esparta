@@ -1,7 +1,7 @@
 // ================================================================
 //  API PROFESOR  (backend PHP + MariaDB en XAMPP)
 // ================================================================
-import { request, descargarPdf } from "./http";
+import { request, descargarPdf, subirArchivo, descargarArchivo } from "./http";
 
 export const apiAdmin = {
   // Login único (profesor, director o alumno): el servidor detecta el tipo y limita los intentos fallidos
@@ -24,4 +24,14 @@ export const apiAdmin = {
   pdfInforme: (bimestre, salon, alumno, observacion) => descargarPdf("pdf_informe", { bimestre, salon, alumno, observacion }, "Informe.pdf"),
   pdfRegistro: (bimestre, salon, curso) => descargarPdf("pdf_registro", { bimestre, salon, curso }, "Registro.pdf"),
   pdfAsistencia: (salon, fecha) => descargarPdf("pdf_asistencia", { salon, fecha }, "Asistencia.pdf"),
+  // Documentos PDF por curso (persistentes en base de datos)
+  listarDocumentos: (curso) => request("listar_documentos", curso ? { curso } : {}),
+  subirDocumento: (curso, archivo) => {
+    const fd = new FormData();
+    fd.append("curso", curso);
+    fd.append("archivo", archivo);
+    return subirArchivo("subir_documento", fd);
+  },
+  descargarDocumento: (id, nombre) => descargarArchivo("descargar_documento", { id }, nombre || "documento.pdf"),
+  eliminarDocumento: (id) => request("eliminar_documento", { id }, "POST"),
 };

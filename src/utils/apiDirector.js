@@ -1,7 +1,7 @@
 // ================================================================
 //  API DIRECTOR  (backend PHP + MariaDB en XAMPP)
 // ================================================================
-import { request } from "./http";
+import { request, subirArchivo, descargarArchivo } from "./http";
 
 export const apiDirector = {
   resumen: () => request("dir_resumen"),
@@ -15,4 +15,16 @@ export const apiDirector = {
     request("dir_guardar_curso", { curso_id, horas, area, profesor_id }, "POST"),
   agregarProfesor: (datos) => request("dir_agregar_profesor", datos, "POST"),
   profesorCurso: (profesor_id, curso, accion) => request("dir_prof_curso", { profesor_id, curso, accion }, "POST"),
+  // Copias de seguridad
+  listarCopias: () => request("dir_copias_listar"),
+  crearCopia: (etiqueta) => request("dir_copia_crear", { etiqueta }, "POST"),
+  descargarCopia: (id = "actual", formato = "json") =>
+    descargarArchivo("dir_copia_descargar", { id, formato }, `backup_academia.${formato}`),
+  restaurarCopiaGuardada: (id) => request("dir_copia_restaurar", { id }, "POST"),
+  restaurarCopiaArchivo: (archivo) => {
+    const fd = new FormData();
+    fd.append("archivo", archivo);
+    return subirArchivo("dir_copia_restaurar", fd);
+  },
+  eliminarCopia: (id) => request("dir_copia_eliminar", { id }, "POST"),
 };

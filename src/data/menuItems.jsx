@@ -6,6 +6,7 @@ import SummarizeRoundedIcon from "@mui/icons-material/SummarizeRounded";
 import EventNoteRoundedIcon from "@mui/icons-material/EventNoteRounded";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
 import CalendarViewMonthRoundedIcon from "@mui/icons-material/CalendarViewMonthRounded";
+import BackupRoundedIcon from "@mui/icons-material/BackupRounded";
 
 // ---- Panel del ADMINISTRADOR (profesor) — ve todo ----
 export const adminMenuItems = [
@@ -40,4 +41,5 @@ export const directorMenuItems = [
   { label: "Profesores", path: "/director/profesores", icon: GroupRoundedIcon },
   { label: "Cursos", path: "/director/cursos", icon: MenuBookRoundedIcon },
   { label: "Modificar notas", path: "/director/notas", icon: FactCheckRoundedIcon },
+  { label: "Copia de seguridad", path: "/director/copia-seguridad", icon: BackupRoundedIcon },
 ];

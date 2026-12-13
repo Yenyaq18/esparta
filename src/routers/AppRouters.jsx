@@ -36,6 +36,7 @@ import DirectorCursos from "../director/Cursos";
 import DirectorProfesores from "../director/Profesores";
 import DirectorAlumnos from "../director/Alumnos";
 import DirectorNotas from "../director/Notas";
+import DirectorCopiaSeguridad from "../director/CopiaSeguridad";
 
 // Hace que Bimestre se vuelva a cargar cuando cambia la URL
 function BimestreRoute() {
@@ -157,6 +158,7 @@ export default function AppRouter() {
             <Route path="/director/profesores" element={<DirectorProfesores />} />
             <Route path="/director/alumnos" element={<DirectorAlumnos />} />
             <Route path="/director/notas" element={<DirectorNotas />} />
+            <Route path="/director/copia-seguridad" element={<DirectorCopiaSeguridad />} />
           </Route>
 
           {/* RUTA POR DEFECTO */}
