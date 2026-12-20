@@ -14,7 +14,7 @@ export default function MainLayout({ role = "estudiante" }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", backgroundColor: COLORS.bgApp, overflowX: "hidden" }}>
+    <Box sx={{ display: "flex", minHeight: "100vh", backgroundColor: COLORS.bgApp }}>
       {/* Sidebar fijo en escritorio */}
       <Sidebar role={role} />
 
@@ -35,7 +35,17 @@ export default function MainLayout({ role = "estudiante" }) {
         <Sidebar role={role} mobile onNavigate={() => setMobileMenuOpen(false)} />
       </Drawer>
 
-      <Box sx={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, width: "100%" }}>
+      <Box
+        sx={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          minWidth: 0,
+          ml: { md: "230px" },
+          width: { xs: "100%", md: "calc(100% - 230px)" },
+          overflowX: "clip",
+        }}
+      >
         {role !== "estudiante" ? (
           <Header role={role} onOpenMenu={() => setMobileMenuOpen(true)} />
         ) : (
