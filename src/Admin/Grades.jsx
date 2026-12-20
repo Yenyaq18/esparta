@@ -173,6 +173,18 @@ export default function Grades() {
         </Alert>
       )}
 
+      {bimestreActual && !bimestreActual.habilitado && (
+        <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+          Este bimestre está bloqueado. Solo el director puede habilitarlo para registrar o editar notas.
+        </Alert>
+      )}
+
+      {!loadingNotas && bimestreActual?.habilitado && (data?.columnas?.length || 0) === 0 && (
+        <Alert severity="info" sx={{ mb: 2, borderRadius: 2 }}>
+          Aún no hay evaluaciones registradas en este bimestre. Pulsa <strong>Nueva evaluación</strong> para subir las notas.
+        </Alert>
+      )}
+
       <Card sx={{ mb: 3 }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
           <FormControl size="small" sx={{ minWidth: 180 }}>

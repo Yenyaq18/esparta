@@ -34,4 +34,9 @@ export const apiAdmin = {
   },
   descargarDocumento: (id, nombre) => descargarArchivo("descargar_documento", { id }, nombre || "documento.pdf"),
   eliminarDocumento: (id) => request("eliminar_documento", { id }, "POST"),
+  // Agenda de tareas con alertas
+  listarAgenda: () => request("agenda_listar"),
+  crearTareaAgenda: (texto, fecha, prioridad) => request("agenda_crear", { texto, fecha, prioridad }, "POST"),
+  alternarTareaAgenda: (id, completada) => request("agenda_alternar", { id, completada: completada ? 1 : 0 }, "POST"),
+  eliminarTareaAgenda: (id) => request("agenda_eliminar", { id }, "POST"),
 };

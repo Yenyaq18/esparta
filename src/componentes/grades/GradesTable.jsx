@@ -28,6 +28,14 @@ export default function GradesTable({ columnas, colIndices, notas, onEditCell })
     setEditing(null);
   };
 
+  const calcularPromedio = (valores = []) => {
+    const nums = valores
+      .map((v) => (v === "" || v === "S.N." ? NaN : Number(String(v).replace(",", "."))))
+      .filter((n) => Number.isFinite(n));
+    if (!nums.length) return "--";
+    return (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1);
+  };
+
   if (alumnos.length === 0) {
     return (
       <Box sx={{ textAlign: "center", py: 6, color: COLORS.slate }}>
@@ -81,6 +89,21 @@ export default function GradesTable({ columnas, colIndices, notas, onEditCell })
                 </Box>
               );
             })}
+            <Box
+              component="th"
+              sx={{
+                textAlign: "center",
+                px: 1.5,
+                py: 1.4,
+                fontWeight: 800,
+                color: COLORS.navy,
+                backgroundColor: "#F1F5F9",
+                borderBottom: `1px solid ${COLORS.border}`,
+                whiteSpace: "nowrap",
+              }}
+            >
+              Promedio
+            </Box>
           </Box>
         </Box>
 
@@ -125,7 +148,10 @@ export default function GradesTable({ columnas, colIndices, notas, onEditCell })
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
                         onBlur={() => commitEdit(alumno, col)}
-                        onKeyDown={(e) => e.key === "Enter" && commitEdit(alumno, col)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitEdit(alumno, col);
+                          if (e.key === "Escape") setEditing(null);
+                        }}
                         inputProps={{
                           style: { textAlign: "center", padding: "2px 4px", width: 48 },
                         }}
@@ -141,6 +167,19 @@ export default function GradesTable({ columnas, colIndices, notas, onEditCell })
                   </Box>
                 );
               })}
+              <Box
+                component="td"
+                sx={{
+                  textAlign: "center",
+                  px: 1.5,
+                  py: 0.8,
+                  fontWeight: 800,
+                  color: COLORS.navy,
+                  backgroundColor: "#F8FAFC",
+                }}
+              >
+                {calcularPromedio(notas[alumno])}
+              </Box>
             </Box>
           ))}
         </Box>

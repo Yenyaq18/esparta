@@ -3,12 +3,14 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   Snackbar,
   Table,
@@ -30,6 +32,7 @@ import StorageRoundedIcon from "@mui/icons-material/StorageRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import DataObjectRoundedIcon from "@mui/icons-material/DataObjectRounded";
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
+import EventRepeatRoundedIcon from "@mui/icons-material/EventRepeatRounded";
 
 import { apiDirector } from "../utils/apiDirector";
 
@@ -63,8 +66,9 @@ export default function CopiaSeguridad() {
   const [etiqueta, setEtiqueta] = useState("");
   const [toast, setToast] = useState({ open: false, texto: "", tipo: "success" });
 
-  // Diálogo de confirmación para restaurar o eliminar
-  const [confirmacion, setConfirmacion] = useState(null); // { tipo: 'restaurar_id'|'restaurar_archivo'|'eliminar', copia?, archivo? }
+  // Diálogo de confirmación para restaurar, eliminar o iniciar nuevo año
+  const [confirmacion, setConfirmacion] = useState(null); // { tipo: 'restaurar_id'|'restaurar_archivo'|'eliminar'|'nuevo_anio', copia?, archivo? }
+  const [limpiarDocsNuevoAnio, setLimpiarDocsNuevoAnio] = useState(false);
   const fileInputRef = useRef(null);
 
   const notificar = (texto, tipo = "success") => setToast({ open: true, texto, tipo });
@@ -128,6 +132,8 @@ export default function CopiaSeguridad() {
         res = await apiDirector.restaurarCopiaArchivo(accion.archivo);
       } else if (accion.tipo === "eliminar") {
         res = await apiDirector.eliminarCopia(accion.copia.id);
+      } else if (accion.tipo === "nuevo_anio") {
+        res = await apiDirector.iniciarNuevoAnio(limpiarDocsNuevoAnio);
       }
       notificar(res?.mensaje || "Operación completada.", "success");
       await cargar();
@@ -346,6 +352,43 @@ export default function CopiaSeguridad() {
         </Box>
       </Box>
 
+      {/* Iniciar nuevo año académico */}
+      <Box sx={{ ...CARD_SX, mb: 3, display: "flex", flexDirection: { xs: "column", md: "row" }, justifyContent: "space-between", alignItems: { xs: "flex-start", md: "center" }, gap: 2, borderColor: "#CBD5E1" }}>
+        <Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+            <EventRepeatRoundedIcon sx={{ color: "#7C3AED" }} />
+            <Typography sx={{ fontWeight: 800, color: "#0F172A", fontSize: "1.02rem" }}>
+              Iniciar nuevo año académico
+            </Typography>
+          </Box>
+          <Typography sx={{ color: "#64748B", fontSize: "0.85rem" }}>
+            Conserva a todos los <strong>alumnos, profesores, cursos, salones y credenciales</strong>, mientras limpia las notas, evaluaciones y asistencias del ciclo anterior (guardando primero una copia de seguridad automática).
+          </Typography>
+        </Box>
+        <Button
+          variant="outlined"
+          disabled={procesando}
+          startIcon={<EventRepeatRoundedIcon />}
+          onClick={() => {
+            setLimpiarDocsNuevoAnio(false);
+            setConfirmacion({ tipo: "nuevo_anio" });
+          }}
+          sx={{
+            flexShrink: 0,
+            borderColor: "#7C3AED",
+            color: "#7C3AED",
+            textTransform: "none",
+            fontWeight: 700,
+            borderRadius: "10px",
+            px: 2.5,
+            py: 1.1,
+            "&:hover": { borderColor: "#6D28D9", backgroundColor: "#F5F3FF" },
+          }}
+        >
+          Reiniciar para nuevo año
+        </Button>
+      </Box>
+
       {/* Historial de copias guardadas */}
       <Box sx={CARD_SX}>
         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2, flexWrap: "wrap", gap: 1 }}>
@@ -452,13 +495,40 @@ export default function CopiaSeguridad() {
       <Dialog open={Boolean(confirmacion)} onClose={() => setConfirmacion(null)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 800 }}>
           <WarningAmberRoundedIcon sx={{ color: confirmacion?.tipo === "eliminar" ? "#DC2626" : "#D97706" }} />
-          {confirmacion?.tipo === "eliminar" ? "Eliminar copia de seguridad" : "Confirmar restauración"}
+          {confirmacion?.tipo === "eliminar"
+            ? "Eliminar copia de seguridad"
+            : confirmacion?.tipo === "nuevo_anio"
+              ? "Iniciar nuevo año académico"
+              : "Confirmar restauración"}
         </DialogTitle>
         <DialogContent>
           {confirmacion?.tipo === "eliminar" ? (
             <Typography sx={{ fontSize: "0.9rem", color: "#475569" }}>
               ¿Seguro que deseas eliminar la copia <strong>{confirmacion.copia?.etiqueta}</strong>? Esta acción no borra tus datos actuales, solo ese respaldo histórico.
             </Typography>
+          ) : confirmacion?.tipo === "nuevo_anio" ? (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+              <Typography sx={{ fontSize: "0.9rem", color: "#475569" }}>
+                Se conservarán <strong>alumnos, profesores, dirección, cursos, salones y matrículas</strong>, y se limpiarán las <strong>evaluaciones, notas y asistencias</strong> del año anterior (dejando habilitado solo el Bimestre 1).
+              </Typography>
+              <Typography sx={{ fontSize: "0.84rem", color: "#0F766E", fontWeight: 600 }}>
+                Antes de limpiar, el sistema guardará automáticamente una copia de seguridad completa en el historial.
+              </Typography>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={limpiarDocsNuevoAnio}
+                    onChange={(e) => setLimpiarDocsNuevoAnio(e.target.checked)}
+                    size="small"
+                  />
+                }
+                label={
+                  <Typography sx={{ fontSize: "0.84rem", color: "#334155" }}>
+                    También eliminar los PDFs subidos en cursos del año anterior
+                  </Typography>
+                }
+              />
+            </Box>
           ) : (
             <Typography sx={{ fontSize: "0.9rem", color: "#475569" }}>
               Se restaurarán todas las tablas académicas desde{" "}
@@ -478,10 +548,14 @@ export default function CopiaSeguridad() {
           <Button
             variant="contained"
             onClick={ejecutarConfirmacion}
-            color={confirmacion?.tipo === "eliminar" ? "error" : "warning"}
+            color={confirmacion?.tipo === "eliminar" ? "error" : confirmacion?.tipo === "nuevo_anio" ? "secondary" : "warning"}
             sx={{ textTransform: "none", fontWeight: 700, borderRadius: "10px" }}
           >
-            {confirmacion?.tipo === "eliminar" ? "Sí, eliminar" : "Sí, restaurar datos"}
+            {confirmacion?.tipo === "eliminar"
+              ? "Sí, eliminar"
+              : confirmacion?.tipo === "nuevo_anio"
+                ? "Sí, iniciar nuevo año"
+                : "Sí, restaurar datos"}
           </Button>
         </DialogActions>
       </Dialog>

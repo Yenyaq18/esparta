@@ -27,4 +27,7 @@ export const apiDirector = {
     return subirArchivo("dir_copia_restaurar", fd);
   },
   eliminarCopia: (id) => request("dir_copia_eliminar", { id }, "POST"),
+  iniciarNuevoAnio: (limpiar_documentos = false) =>
+    request("dir_nuevo_anio", { limpiar_documentos: limpiar_documentos ? 1 : 0 }, "POST"),
+  agregarAlumno: (alumno, salon, tutor) => request("agregar_alumno", { alumno, salon, tutor }, "POST"),
 };

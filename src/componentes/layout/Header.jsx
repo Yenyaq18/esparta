@@ -1,8 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
+  Alert,
+  Badge,
   Box,
   SwipeableDrawer,
   IconButton,
+  Snackbar,
   Typography,
   TextField,
   Button,
@@ -15,6 +18,7 @@ import {
   ToggleButton,
 } from "@mui/material";
 import EventNoteRoundedIcon from "@mui/icons-material/EventNoteRounded";
+import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsActiveRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
@@ -22,46 +26,44 @@ import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlin
 import PendingActionsRoundedIcon from "@mui/icons-material/PendingActionsRounded";
 
 import { COLORS } from "../../utils/constants";
-
-const notasIniciales = () => [
-  {
-    id: 1,
-    texto: "Revisar entregas del proyecto integrador",
-    completada: false,
-    prioridad: "alta",
-    fecha: new Date().toISOString().split("T")[0],
-  },
-  {
-    id: 2,
-    texto: "Preparar material de la siguiente sesión",
-    completada: true,
-    prioridad: "normal",
-    fecha: new Date().toISOString().split("T")[0],
-  },
-];
+import { apiAdmin } from "../../utils/apiAdmin";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function Header({ role = "estudiante" }) {
-  const agendaStorageKey = `agenda_notas_${role}`;
+  const { user } = useAuth();
   const [agendaAbierta, setAgendaAbierta] = useState(false);
   const [nuevaNota, setNuevaNota] = useState("");
   const [prioridad, setPrioridad] = useState("normal");
   const [fecha, setFecha] = useState(new Date().toISOString().split("T")[0]);
   const [filtro, setFiltro] = useState("todas");
+  const [notas, setNotas] = useState([]);
+  const [guardando, setGuardando] = useState(false);
+  const [errorAgenda, setErrorAgenda] = useState("");
+  const [alertaAbierta, setAlertaAbierta] = useState(false);
 
-  const [notas, setNotas] = useState(() => {
-    try {
-      const saved = localStorage.getItem(agendaStorageKey);
-      const parsed = saved ? JSON.parse(saved) : null;
-      return Array.isArray(parsed) ? parsed : notasIniciales();
-    } catch {
-      localStorage.removeItem("agenda_notas");
-      return notasIniciales();
-    }
-  });
+  const hoyIso = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
-    localStorage.setItem(agendaStorageKey, JSON.stringify(notas));
-  }, [notas, agendaStorageKey]);
+    if (role !== "admin" && role !== "director") return undefined;
+    let activo = true;
+    apiAdmin
+      .listarAgenda()
+      .then((res) => {
+        if (!activo) return;
+        const lista = res.tareas || [];
+        setNotas(lista);
+        const pendientes = lista.filter((n) => !n.completada);
+        const claveSession = `agenda_alerta_${role}_${user?.profesor || user?.usuario || "u"}`;
+        if (pendientes.length > 0 && !sessionStorage.getItem(claveSession)) {
+          sessionStorage.setItem(claveSession, "1");
+          setAlertaAbierta(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, [role, user]);
 
   useEffect(() => {
     const abrirAgenda = () => setAgendaAbierta(true);
@@ -69,32 +71,44 @@ export default function Header({ role = "estudiante" }) {
     return () => window.removeEventListener("open-agenda", abrirAgenda);
   }, []);
 
-  const handleAgregarNota = (e) => {
+  const handleAgregarNota = async (e) => {
     e.preventDefault();
     if (!nuevaNota.trim()) return;
-
-    const nueva = {
-      id: Date.now(),
-      texto: nuevaNota.trim(),
-      completada: false,
-      prioridad,
-      fecha: fecha || new Date().toISOString().split("T")[0],
-    };
-
-    setNotas([nueva, ...notas]);
-    setNuevaNota("");
+    setGuardando(true);
+    setErrorAgenda("");
+    try {
+      const res = await apiAdmin.crearTareaAgenda(nuevaNota.trim(), fecha || hoyIso, prioridad);
+      if (res.tarea) {
+        setNotas((prev) => [res.tarea, ...prev]);
+      }
+      setNuevaNota("");
+    } catch (err) {
+      setErrorAgenda(err.message || "No se pudo guardar la tarea.");
+    } finally {
+      setGuardando(false);
+    }
   };
 
-  const handleToggleNota = (id) => {
-    setNotas(
-      notas.map((nota) =>
-        nota.id === id ? { ...nota, completada: !nota.completada } : nota
-      )
-    );
+  const handleToggleNota = async (nota) => {
+    const nuevoEstado = !nota.completada;
+    setNotas((prev) => prev.map((n) => (n.id === nota.id ? { ...n, completada: nuevoEstado } : n)));
+    try {
+      await apiAdmin.alternarTareaAgenda(nota.id, nuevoEstado);
+    } catch (err) {
+      setNotas((prev) => prev.map((n) => (n.id === nota.id ? { ...n, completada: !nuevoEstado } : n)));
+      setErrorAgenda(err.message || "No se pudo actualizar la tarea.");
+    }
   };
 
-  const handleEliminarNota = (id) => {
-    setNotas(notas.filter((nota) => nota.id !== id));
+  const handleEliminarNota = async (id) => {
+    const respaldo = notas;
+    setNotas((prev) => prev.filter((nota) => nota.id !== id));
+    try {
+      await apiAdmin.eliminarTareaAgenda(id);
+    } catch (err) {
+      setNotas(respaldo);
+      setErrorAgenda(err.message || "No se pudo eliminar la tarea.");
+    }
   };
 
   const notasFiltradas = notas.filter((nota) => {
@@ -103,8 +117,21 @@ export default function Header({ role = "estudiante" }) {
     return true;
   });
 
-  const pendientesCount = notas.filter((n) => !n.completada).length;
-  const completadasCount = notas.filter((n) => n.completada).length;
+  const { pendientesCount, completadasCount, vencidasCount, paraHoyCount, urgentesCount, atencionCount } = useMemo(() => {
+    const pendientes = notas.filter((n) => !n.completada);
+    const vencidas = pendientes.filter((n) => n.fecha && n.fecha < hoyIso);
+    const hoy = pendientes.filter((n) => n.fecha === hoyIso);
+    const urgentes = pendientes.filter((n) => n.prioridad === "alta");
+    const atencion = pendientes.filter((n) => n.prioridad === "alta" || (n.fecha && n.fecha <= hoyIso));
+    return {
+      pendientesCount: pendientes.length,
+      completadasCount: notas.length - pendientes.length,
+      vencidasCount: vencidas.length,
+      paraHoyCount: hoy.length,
+      urgentesCount: urgentes.length,
+      atencionCount: atencion.length,
+    };
+  }, [notas, hoyIso]);
 
   return (
     <>
@@ -116,11 +143,43 @@ export default function Header({ role = "estudiante" }) {
           display: "flex",
           alignItems: "center",
           justifyContent: "flex-end",
+          gap: 1.5,
           backgroundColor: COLORS.bgApp,
         }}
       >
+        {(role === "admin" || role === "director") && pendientesCount > 0 && (
+          <Chip
+            icon={<NotificationsActiveRoundedIcon sx={{ fontSize: 16 }} />}
+            label={
+              vencidasCount > 0
+                ? `${pendientesCount} pendiente(s) · ${vencidasCount} vencida(s)`
+                : paraHoyCount > 0
+                  ? `${pendientesCount} pendiente(s) · ${paraHoyCount} para hoy`
+                  : urgentesCount > 0
+                    ? `${pendientesCount} pendiente(s) · ${urgentesCount} urgente(s)`
+                    : `${pendientesCount} tarea(s) pendiente(s)`
+            }
+            onClick={() => setAgendaAbierta(true)}
+            size="small"
+            sx={{
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: "0.76rem",
+              px: 0.6,
+              height: 32,
+              backgroundColor: atencionCount > 0 ? "#FEF2F2" : "#FFFBEB",
+              color: atencionCount > 0 ? "#B91C1C" : "#B45309",
+              border: `1px solid ${atencionCount > 0 ? "#FECACA" : "#FDE68A"}`,
+              "& .MuiChip-icon": { color: atencionCount > 0 ? "#DC2626" : "#D97706" },
+              "&:hover": {
+                backgroundColor: atencionCount > 0 ? "#FEE2E2" : "#FEF3C7",
+              },
+            }}
+          />
+        )}
+
         {(role === "admin" || role === "director") && (
-          <Tooltip title="Abrir mi agenda">
+          <Tooltip title={pendientesCount > 0 ? `Mi agenda (${pendientesCount} pendientes)` : "Abrir mi agenda"}>
             <IconButton
               aria-label="Abrir agenda"
               onClick={() => setAgendaAbierta(true)}
@@ -133,21 +192,13 @@ export default function Header({ role = "estudiante" }) {
                 "&:hover": { backgroundColor: "#F1F5F9", color: "#0F766E" },
               }}
             >
-              <EventNoteRoundedIcon sx={{ fontSize: 21 }} />
-              {pendientesCount > 0 && (
-                <Box
-                  sx={{
-                    position: "absolute",
-                    top: 7,
-                    right: 7,
-                    width: 9,
-                    height: 9,
-                    borderRadius: "50%",
-                    backgroundColor: "#DC2626",
-                    border: "2px solid #FFFFFF",
-                  }}
-                />
-              )}
+              <Badge
+                badgeContent={pendientesCount > 0 ? pendientesCount : null}
+                color={atencionCount > 0 ? "error" : "warning"}
+                max={99}
+              >
+                <EventNoteRoundedIcon sx={{ fontSize: 21 }} />
+              </Badge>
             </IconButton>
           </Tooltip>
         )}
@@ -345,7 +396,7 @@ export default function Header({ role = "estudiante" }) {
             variant="contained"
             fullWidth
             startIcon={<AddRoundedIcon />}
-            disabled={!nuevaNota.trim()}
+            disabled={!nuevaNota.trim() || guardando}
             sx={{
               fontSize: "0.82rem",
               textTransform: "none",
@@ -357,9 +408,29 @@ export default function Header({ role = "estudiante" }) {
               "&:hover": { boxShadow: "none" },
             }}
           >
-            Guardar Tarea
+            {guardando ? "Guardando..." : "Guardar Tarea"}
           </Button>
         </Box>
+
+        {errorAgenda && (
+          <Alert severity="error" onClose={() => setErrorAgenda("")} sx={{ mb: 2, borderRadius: "10px" }}>
+            {errorAgenda}
+          </Alert>
+        )}
+
+        {atencionCount > 0 && (
+          <Alert
+            severity={vencidasCount > 0 ? "error" : "warning"}
+            sx={{ mb: 2, borderRadius: "10px", fontSize: "0.8rem" }}
+          >
+            {vencidasCount > 0
+              ? `Tienes ${vencidasCount} tarea(s) vencida(s)`
+              : paraHoyCount > 0
+                ? `Tienes ${paraHoyCount} tarea(s) programada(s) para hoy`
+                : `Tienes ${urgentesCount} tarea(s) urgente(s) pendiente(s)`}
+            .
+          </Alert>
+        )}
 
         {/* CONTROLES DE FILTRO */}
         <Box sx={{ mb: 2, display: "flex", justifyContent: "center" }}>
@@ -437,7 +508,7 @@ export default function Header({ role = "estudiante" }) {
                   <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.2, flex: 1, minWidth: 0 }}>
                     <Checkbox
                       checked={nota.completada}
-                      onChange={() => handleToggleNota(nota.id)}
+                      onChange={() => handleToggleNota(nota)}
                       size="small"
                       sx={{ p: 0, mt: 0.2, color: COLORS.slate, "&.Mui-checked": { color: COLORS.blue } }}
                     />
@@ -464,6 +535,32 @@ export default function Header({ role = "estudiante" }) {
                   </Box>
 
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, ml: 1 }}>
+                    {!nota.completada && nota.fecha && nota.fecha < hoyIso && (
+                      <Chip
+                        label="Vencida"
+                        size="small"
+                        sx={{
+                          height: 20,
+                          fontSize: "0.62rem",
+                          backgroundColor: "#FEE2E2",
+                          color: "#B91C1C",
+                          fontWeight: 700,
+                        }}
+                      />
+                    )}
+                    {!nota.completada && nota.fecha === hoyIso && (
+                      <Chip
+                        label="Hoy"
+                        size="small"
+                        sx={{
+                          height: 20,
+                          fontSize: "0.62rem",
+                          backgroundColor: "#FEF3C7",
+                          color: "#B45309",
+                          fontWeight: 700,
+                        }}
+                      />
+                    )}
                     {nota.prioridad === "alta" && !nota.completada && (
                       <Chip
                         label="Urgente"
@@ -494,6 +591,43 @@ export default function Header({ role = "estudiante" }) {
           )}
         </Box>
       </SwipeableDrawer>
+
+      {/* ALERTA DE RECORDATORIO DE AGENDA AL ENTRAR */}
+      <Snackbar
+        open={alertaAbierta && pendientesCount > 0}
+        autoHideDuration={9000}
+        onClose={() => setAlertaAbierta(false)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
+        <Alert
+          severity={atencionCount > 0 ? "warning" : "info"}
+          onClose={() => setAlertaAbierta(false)}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                setAlertaAbierta(false);
+                setAgendaAbierta(true);
+              }}
+              sx={{ fontWeight: 800, textTransform: "none" }}
+            >
+              Ver agenda
+            </Button>
+          }
+          sx={{ borderRadius: "12px", boxShadow: "0 10px 30px rgba(15, 23, 42, 0.18)" }}
+        >
+          Tienes <strong>{pendientesCount}</strong> tarea(s) pendiente(s) en tu agenda
+          {vencidasCount > 0
+            ? ` (${vencidasCount} vencida(s))`
+            : paraHoyCount > 0
+              ? ` (${paraHoyCount} para hoy)`
+              : urgentesCount > 0
+                ? ` (${urgentesCount} urgente(s))`
+                : ""}
+          .
+        </Alert>
+      </Snackbar>
     </>
   );
 }
