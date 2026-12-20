@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -10,18 +10,26 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
   FormControlLabel,
   IconButton,
+  InputLabel,
+  MenuItem,
+  Select,
   Snackbar,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import BackupRoundedIcon from "@mui/icons-material/BackupRounded";
 import CloudDownloadRoundedIcon from "@mui/icons-material/CloudDownloadRounded";
@@ -33,6 +41,10 @@ import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import DataObjectRoundedIcon from "@mui/icons-material/DataObjectRounded";
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
 import EventRepeatRoundedIcon from "@mui/icons-material/EventRepeatRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 
 import { apiDirector } from "../utils/apiDirector";
 
@@ -59,6 +71,8 @@ const CARD_SX = {
 };
 
 export default function CopiaSeguridad() {
+  const theme = useTheme();
+  const esMovil = useMediaQuery(theme.breakpoints.down("sm"));
   const [copias, setCopias] = useState([]);
   const [estadisticas, setEstadisticas] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -70,6 +84,16 @@ export default function CopiaSeguridad() {
   const [confirmacion, setConfirmacion] = useState(null); // { tipo: 'restaurar_id'|'restaurar_archivo'|'eliminar'|'nuevo_anio', copia?, archivo? }
   const [limpiarDocsNuevoAnio, setLimpiarDocsNuevoAnio] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Visor de solo lectura ("Ver año anterior" / consultar copia)
+  const [visorAbierto, setVisorAbierto] = useState(false);
+  const [visorCargando, setVisorCargando] = useState(false);
+  const [visorDatos, setVisorDatos] = useState(null);
+  const [visorTab, setVisorTab] = useState("notas");
+  const [filtroBim, setFiltroBim] = useState("TODOS");
+  const [filtroSal, setFiltroSal] = useState("TODOS");
+  const [filtroCur, setFiltroCur] = useState("TODOS");
+  const [filtroTexto, setFiltroTexto] = useState("");
 
   const notificar = (texto, tipo = "success") => setToast({ open: true, texto, tipo });
 
@@ -118,6 +142,58 @@ export default function CopiaSeguridad() {
     setConfirmacion({ tipo: "restaurar_archivo", archivo });
     e.target.value = "";
   };
+
+  const abrirVisor = async (id = "anterior") => {
+    setVisorAbierto(true);
+    setVisorCargando(true);
+    setVisorDatos(null);
+    setVisorTab("notas");
+    setFiltroBim("TODOS");
+    setFiltroSal("TODOS");
+    setFiltroCur("TODOS");
+    setFiltroTexto("");
+    try {
+      const res = await apiDirector.consultarCopia(id);
+      setVisorDatos(res);
+    } catch (err) {
+      setVisorAbierto(false);
+      notificar(err.message || "No se pudo abrir la consulta del año anterior.", "info");
+    } finally {
+      setVisorCargando(false);
+    }
+  };
+
+  const notasVisibles = useMemo(() => {
+    if (!visorDatos?.notasResumen) return [];
+    const q = filtroTexto.trim().toLowerCase();
+    return visorDatos.notasResumen.filter((r) => {
+      if (filtroBim !== "TODOS" && r.bimestre !== filtroBim) return false;
+      if (filtroSal !== "TODOS" && r.salon !== filtroSal) return false;
+      if (filtroCur !== "TODOS" && r.curso !== filtroCur) return false;
+      if (q && !r.alumno.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [visorDatos, filtroBim, filtroSal, filtroCur, filtroTexto]);
+
+  const asistVisibles = useMemo(() => {
+    if (!visorDatos?.asistenciaResumen) return [];
+    const q = filtroTexto.trim().toLowerCase();
+    return visorDatos.asistenciaResumen.filter((r) => {
+      if (filtroSal !== "TODOS" && r.salon !== filtroSal) return false;
+      if (q && !r.alumno.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [visorDatos, filtroSal, filtroTexto]);
+
+  const alumnosVisibles = useMemo(() => {
+    if (!visorDatos?.alumnos) return [];
+    const q = filtroTexto.trim().toLowerCase();
+    return visorDatos.alumnos.filter((a) => {
+      if (filtroSal !== "TODOS" && a.salon !== filtroSal) return false;
+      if (q && !a.nombre.toLowerCase().includes(q) && !a.usuario.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [visorDatos, filtroSal, filtroTexto]);
 
   const ejecutarConfirmacion = async () => {
     if (!confirmacion) return;
@@ -352,41 +428,62 @@ export default function CopiaSeguridad() {
         </Box>
       </Box>
 
-      {/* Iniciar nuevo año académico */}
+      {/* Iniciar nuevo año académico y consulta del año anterior */}
       <Box sx={{ ...CARD_SX, mb: 3, display: "flex", flexDirection: { xs: "column", md: "row" }, justifyContent: "space-between", alignItems: { xs: "flex-start", md: "center" }, gap: 2, borderColor: "#CBD5E1" }}>
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
             <EventRepeatRoundedIcon sx={{ color: "#7C3AED" }} />
             <Typography sx={{ fontWeight: 800, color: "#0F172A", fontSize: "1.02rem" }}>
-              Iniciar nuevo año académico
+              Ciclo académico y año anterior
             </Typography>
           </Box>
           <Typography sx={{ color: "#64748B", fontSize: "0.85rem" }}>
-            Conserva a todos los <strong>alumnos, profesores, cursos, salones y credenciales</strong>, mientras limpia las notas, evaluaciones y asistencias del ciclo anterior (guardando primero una copia de seguridad automática).
+            Consulta en modo solo lectura las notas, asistencias y PDFs del año anterior sin perder tus datos actuales, o reinicia el ciclo conservando alumnos, profesores, cursos y salones.
           </Typography>
         </Box>
-        <Button
-          variant="outlined"
-          disabled={procesando}
-          startIcon={<EventRepeatRoundedIcon />}
-          onClick={() => {
-            setLimpiarDocsNuevoAnio(false);
-            setConfirmacion({ tipo: "nuevo_anio" });
-          }}
-          sx={{
-            flexShrink: 0,
-            borderColor: "#7C3AED",
-            color: "#7C3AED",
-            textTransform: "none",
-            fontWeight: 700,
-            borderRadius: "10px",
-            px: 2.5,
-            py: 1.1,
-            "&:hover": { borderColor: "#6D28D9", backgroundColor: "#F5F3FF" },
-          }}
-        >
-          Reiniciar para nuevo año
-        </Button>
+        <Box sx={{ display: "flex", gap: 1.2, flexWrap: "wrap", width: { xs: "100%", md: "auto" } }}>
+          <Button
+            variant="outlined"
+            disabled={procesando || copias.length === 0}
+            startIcon={<HistoryRoundedIcon />}
+            onClick={() => abrirVisor("anterior")}
+            sx={{
+              flex: { xs: 1, md: "none" },
+              borderColor: "#2563EB",
+              color: "#2563EB",
+              textTransform: "none",
+              fontWeight: 700,
+              borderRadius: "10px",
+              px: 2.2,
+              py: 1.1,
+              "&:hover": { borderColor: "#1D4ED8", backgroundColor: "#EFF6FF" },
+            }}
+          >
+            Ver año anterior
+          </Button>
+          <Button
+            variant="outlined"
+            disabled={procesando}
+            startIcon={<EventRepeatRoundedIcon />}
+            onClick={() => {
+              setLimpiarDocsNuevoAnio(false);
+              setConfirmacion({ tipo: "nuevo_anio" });
+            }}
+            sx={{
+              flex: { xs: 1, md: "none" },
+              borderColor: "#7C3AED",
+              color: "#7C3AED",
+              textTransform: "none",
+              fontWeight: 700,
+              borderRadius: "10px",
+              px: 2.2,
+              py: 1.1,
+              "&:hover": { borderColor: "#6D28D9", backgroundColor: "#F5F3FF" },
+            }}
+          >
+            Nuevo año
+          </Button>
+        </Box>
       </Box>
 
       {/* Historial de copias guardadas */}
@@ -453,6 +550,11 @@ export default function CopiaSeguridad() {
                     </TableCell>
                     <TableCell align="right">
                       <Box sx={{ display: "inline-flex", gap: 0.5 }}>
+                        <Tooltip title="Ver datos (solo lectura)">
+                          <IconButton size="small" onClick={() => abrirVisor(c.id)}>
+                            <VisibilityRoundedIcon sx={{ fontSize: 18, color: "#475569" }} />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Descargar .JSON">
                           <IconButton size="small" onClick={() => handleDescargar(c.id, "json")}>
                             <DataObjectRoundedIcon sx={{ fontSize: 18, color: "#2563EB" }} />
@@ -556,6 +658,237 @@ export default function CopiaSeguridad() {
               : confirmacion?.tipo === "nuevo_anio"
                 ? "Sí, iniciar nuevo año"
                 : "Sí, restaurar datos"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Visor de solo lectura del año anterior o copia guardada */}
+      <Dialog open={visorAbierto} onClose={() => setVisorAbierto(false)} maxWidth="lg" fullWidth fullScreen={esMovil}>
+        <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, pb: 1.5 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 800, fontSize: { xs: "1.05rem", sm: "1.2rem" }, color: "#0F172A" }}>
+              Consulta histórica (Solo lectura)
+            </Typography>
+            {visorDatos?.copia && (
+              <Typography sx={{ fontSize: "0.78rem", color: "#64748B", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {visorDatos.copia.etiqueta} · {formatearFecha(visorDatos.copia.creado_en)}
+              </Typography>
+            )}
+          </Box>
+          <IconButton onClick={() => setVisorAbierto(false)} size="small">
+            <CloseRoundedIcon />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ backgroundColor: "#F8FAFC", p: { xs: 1.5, sm: 2.5 } }}>
+          {visorCargando ? (
+            <Box sx={{ py: 6, textAlign: "center" }}>
+              <CircularProgress size={30} />
+              <Typography sx={{ mt: 1.5, color: "#64748B", fontSize: "0.85rem" }}>
+                Cargando archivo histórico...
+              </Typography>
+            </Box>
+          ) : visorDatos ? (
+            <>
+              <Tabs
+                value={visorTab}
+                onChange={(_, v) => setVisorTab(v)}
+                variant="scrollable"
+                scrollButtons="auto"
+                sx={{ mb: 2, backgroundColor: "#FFFFFF", borderRadius: "10px", border: "1px solid #E2E8F0", px: 1 }}
+              >
+                <Tab value="notas" label={`Notas (${visorDatos.notasResumen?.length || 0})`} sx={{ textTransform: "none", fontWeight: 700 }} />
+                <Tab value="asistencia" label={`Asistencia (${visorDatos.asistenciaResumen?.length || 0})`} sx={{ textTransform: "none", fontWeight: 700 }} />
+                <Tab value="alumnos" label={`Alumnos (${visorDatos.alumnos?.length || 0})`} sx={{ textTransform: "none", fontWeight: 700 }} />
+                <Tab value="documentos" label={`PDFs (${visorDatos.documentos?.length || 0})`} sx={{ textTransform: "none", fontWeight: 700 }} />
+              </Tabs>
+
+              {visorTab !== "documentos" && (
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: visorTab === "notas" ? "repeat(4, 1fr)" : "repeat(2, 1fr)" }, gap: 1.5, mb: 2 }}>
+                  <TextField
+                    size="small"
+                    placeholder="Buscar alumno..."
+                    value={filtroTexto}
+                    onChange={(e) => setFiltroTexto(e.target.value)}
+                    sx={{ backgroundColor: "#FFFFFF" }}
+                  />
+                  <FormControl size="small" sx={{ backgroundColor: "#FFFFFF" }}>
+                    <InputLabel>Salón</InputLabel>
+                    <Select value={filtroSal} label="Salón" onChange={(e) => setFiltroSal(e.target.value)}>
+                      <MenuItem value="TODOS">Todos</MenuItem>
+                      {(visorDatos.salones || []).map((s) => (
+                        <MenuItem key={s} value={s}>{s}</MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  {visorTab === "notas" && (
+                    <>
+                      <FormControl size="small" sx={{ backgroundColor: "#FFFFFF" }}>
+                        <InputLabel>Bimestre</InputLabel>
+                        <Select value={filtroBim} label="Bimestre" onChange={(e) => setFiltroBim(e.target.value)}>
+                          <MenuItem value="TODOS">Todos</MenuItem>
+                          {(visorDatos.bimestres || []).map((b) => (
+                            <MenuItem key={b} value={b}>{b}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <FormControl size="small" sx={{ backgroundColor: "#FFFFFF" }}>
+                        <InputLabel>Curso</InputLabel>
+                        <Select value={filtroCur} label="Curso" onChange={(e) => setFiltroCur(e.target.value)}>
+                          <MenuItem value="TODOS">Todos</MenuItem>
+                          {(visorDatos.cursos || []).map((c) => (
+                            <MenuItem key={c.id} value={c.nombre}>{c.nombre}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </>
+                  )}
+                </Box>
+              )}
+
+              {visorTab === "notas" && (
+                <TableContainer sx={{ backgroundColor: "#FFFFFF", borderRadius: "12px", border: "1px solid #E2E8F0", maxHeight: 420 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Bimestre</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Salón</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Curso</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Alumno</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Evaluaciones</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 800 }}>Promedio</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {notasVisibles.slice(0, 200).map((r, idx) => (
+                        <TableRow key={idx} hover>
+                          <TableCell sx={{ fontSize: "0.78rem" }}>{r.bimestre}</TableCell>
+                          <TableCell sx={{ fontSize: "0.78rem" }}>{r.salon}</TableCell>
+                          <TableCell sx={{ fontSize: "0.78rem", fontWeight: 700 }}>{r.curso}</TableCell>
+                          <TableCell sx={{ fontSize: "0.8rem", fontWeight: 600 }}>{r.alumno}</TableCell>
+                          <TableCell>
+                            <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+                              {r.evaluaciones.map((ev, i) => (
+                                <Chip key={i} size="small" label={`${ev.tipo}: ${ev.nota || "--"}`} sx={{ fontSize: "0.68rem", height: 22 }} />
+                              ))}
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center" sx={{ fontWeight: 800, color: "#0F172A" }}>
+                            {r.promedio ?? "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {notasVisibles.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={6} align="center" sx={{ py: 4, color: "#64748B" }}>
+                            No hay notas registradas con estos filtros en esta copia.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+
+              {visorTab === "asistencia" && (
+                <TableContainer sx={{ backgroundColor: "#FFFFFF", borderRadius: "12px", border: "1px solid #E2E8F0", maxHeight: 420 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Salón</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Alumno</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 800, color: "#15803D" }}>Presentes</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 800, color: "#B45309" }}>Tardanzas</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 800, color: "#B91C1C" }}>Ausentes</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 800 }}>Total</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {asistVisibles.map((r, idx) => (
+                        <TableRow key={idx} hover>
+                          <TableCell>{r.salon}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{r.alumno}</TableCell>
+                          <TableCell align="center">{r.P}</TableCell>
+                          <TableCell align="center">{r.T}</TableCell>
+                          <TableCell align="center">{r.A}</TableCell>
+                          <TableCell align="center" sx={{ fontWeight: 700 }}>{r.total}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+
+              {visorTab === "alumnos" && (
+                <TableContainer sx={{ backgroundColor: "#FFFFFF", borderRadius: "12px", border: "1px solid #E2E8F0", maxHeight: 420 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Salón</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Alumno</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Usuario</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Tutor</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {alumnosVisibles.map((a) => (
+                        <TableRow key={a.id} hover>
+                          <TableCell>{a.salon}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{a.nombre}</TableCell>
+                          <TableCell sx={{ color: "#475569" }}>{a.usuario}</TableCell>
+                          <TableCell sx={{ color: "#475569" }}>{a.tutor || "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+
+              {visorTab === "documentos" && (
+                <TableContainer sx={{ backgroundColor: "#FFFFFF", borderRadius: "12px", border: "1px solid #E2E8F0", maxHeight: 420 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Curso</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Archivo</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Tamaño</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 800 }}>Descargar</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {(visorDatos.documentos || []).map((d) => (
+                        <TableRow key={d.id} hover>
+                          <TableCell sx={{ fontWeight: 700 }}>{d.curso}</TableCell>
+                          <TableCell>{d.nombre}</TableCell>
+                          <TableCell>{formatearBytes(d.tamano_bytes)}</TableCell>
+                          <TableCell align="right">
+                            <IconButton
+                              size="small"
+                              onClick={() => apiDirector.descargarDocDeCopia(visorDatos.copia.id, d.id, d.nombre)}
+                            >
+                              <DownloadRoundedIcon sx={{ fontSize: 18, color: "#2563EB" }} />
+                            </IconButton>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {(visorDatos.documentos || []).length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={4} align="center" sx={{ py: 4, color: "#64748B" }}>
+                            No había PDFs adjuntos en esta copia.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </>
+          ) : null}
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setVisorAbierto(false)} variant="contained" sx={{ textTransform: "none", fontWeight: 700, borderRadius: "10px" }}>
+            Cerrar
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -9,34 +10,33 @@ import {
 import { AuthProvider } from "../context/AuthContext";
 import PrivateRoute from "./PrivateRoute";
 import MainLayout from "../componentes/layout/MainLayout";
+import Loader from "../componentes/ui/Loader";
 
 // Auth
 import Login from "../pages/auth/Login";
 
-// Admin
-import AdminDashboard from "../Admin/Dashboard";
-import Students from "../Admin/students";
-import Grades from "../Admin/Grades";
-import AdminSection from "../Admin/Section";
-import Informes from "../Admin/Informes";
-import AsistenciaGeneral from "../componentes/admin/AsistenciaGeneral";
-import Cursos from "../componentes/admin/Cursos";
+// Carga diferida por módulo para acelerar apertura en celular y producción
+const AdminDashboard = lazy(() => import("../Admin/Dashboard"));
+const Students = lazy(() => import("../Admin/students"));
+const Grades = lazy(() => import("../Admin/Grades"));
+const AdminSection = lazy(() => import("../Admin/Section"));
+const Informes = lazy(() => import("../Admin/Informes"));
+const AsistenciaGeneral = lazy(() => import("../componentes/admin/AsistenciaGeneral"));
+const Cursos = lazy(() => import("../componentes/admin/Cursos"));
 
-// Estudiante
-import StudentDashboard from "../Estudiantes/Dashboard";
-import Bimestre from "../Estudiantes/Bimestre";
-import Notas from "../Estudiantes/Notas";
-import Asistencia from "../Estudiantes/Asistencia";
-import Graficos from "../Estudiantes/Graficos";
+const StudentDashboard = lazy(() => import("../Estudiantes/Dashboard"));
+const Bimestre = lazy(() => import("../Estudiantes/Bimestre"));
+const Notas = lazy(() => import("../Estudiantes/Notas"));
+const Asistencia = lazy(() => import("../Estudiantes/Asistencia"));
+const Graficos = lazy(() => import("../Estudiantes/Graficos"));
 
-// Director
-import DirectorDashboard from "../director/Dashboard";
-import DirectorBimestres from "../director/Bimestres";
-import DirectorCursos from "../director/Cursos";
-import DirectorProfesores from "../director/Profesores";
-import DirectorAlumnos from "../director/Alumnos";
-import DirectorNotas from "../director/Notas";
-import DirectorCopiaSeguridad from "../director/CopiaSeguridad";
+const DirectorDashboard = lazy(() => import("../director/Dashboard"));
+const DirectorBimestres = lazy(() => import("../director/Bimestres"));
+const DirectorCursos = lazy(() => import("../director/Cursos"));
+const DirectorProfesores = lazy(() => import("../director/Profesores"));
+const DirectorAlumnos = lazy(() => import("../director/Alumnos"));
+const DirectorNotas = lazy(() => import("../director/Notas"));
+const DirectorCopiaSeguridad = lazy(() => import("../director/CopiaSeguridad"));
 
 // Hace que Bimestre se vuelva a cargar cuando cambia la URL
 function BimestreRoute() {
@@ -49,7 +49,8 @@ export default function AppRouter() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
+        <Suspense fallback={<Loader label="Cargando vista..." />}>
+          <Routes>
           {/* LOGIN */}
           <Route path="/login" element={<Login />} />
 
@@ -166,7 +167,8 @@ export default function AppRouter() {
             path="*"
             element={<Navigate to="/login" replace />}
           />
-        </Routes>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

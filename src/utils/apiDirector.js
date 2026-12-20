@@ -29,5 +29,8 @@ export const apiDirector = {
   eliminarCopia: (id) => request("dir_copia_eliminar", { id }, "POST"),
   iniciarNuevoAnio: (limpiar_documentos = false) =>
     request("dir_nuevo_anio", { limpiar_documentos: limpiar_documentos ? 1 : 0 }, "POST"),
+  consultarCopia: (id = "anterior") => request("dir_copia_consultar", { id }),
+  descargarDocDeCopia: (id, doc_id, nombre) =>
+    descargarArchivo("dir_copia_descargar_doc", { id, doc_id }, nombre || "documento.pdf"),
   agregarAlumno: (alumno, salon, tutor) => request("agregar_alumno", { alumno, salon, tutor }, "POST"),
 };

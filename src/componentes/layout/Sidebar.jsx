@@ -12,7 +12,7 @@ import CambiarClaveModal from "../auth/CambiarClaveModal";
 
 const LOGO_URL = "https://i.imgur.com/8Nmku28.png";
 
-export default function Sidebar({ role = "estudiante" }) {
+export default function Sidebar({ role = "estudiante", mobile = false, onNavigate }) {
   const { logout } = useAuth();
   const location = useLocation();
   // Los datos del menú se encuentran en src/data/menuItems.jsx.
@@ -27,15 +27,15 @@ export default function Sidebar({ role = "estudiante" }) {
     <Box
       component="nav"
       sx={{
-        width: 230,
+        width: mobile ? 250 : 230,
         flexShrink: 0,
-        height: "100vh",
-        maxHeight: "100vh",
-        position: "sticky",
+        height: mobile ? "100%" : "100vh",
+        maxHeight: mobile ? "100%" : "100vh",
+        position: mobile ? "relative" : "sticky",
         top: 0,
         background: "linear-gradient(160deg, #0D6B65 0%, #0F8178 48%, #084B4A 100%)",
         borderRight: "none",
-        display: "flex",
+        display: mobile ? "flex" : { xs: "none", md: "flex" },
         flexDirection: "column",
         overflow: "hidden",
         py: 3,
@@ -118,6 +118,7 @@ export default function Sidebar({ role = "estudiante" }) {
                           component={NavLink}
                           to={child.path}
                           end
+                          onClick={() => onNavigate?.()}
                           sx={{
                             display: "block",
                             px: 2,
@@ -146,6 +147,7 @@ export default function Sidebar({ role = "estudiante" }) {
                 component={NavLink}
                 to={item.path}
                 end
+                onClick={() => onNavigate?.()}
                 sx={{
                   display: "flex",
                   alignItems: "center",
@@ -200,7 +202,10 @@ export default function Sidebar({ role = "estudiante" }) {
       </Box>
 
       <Box
-        onClick={logout}
+        onClick={() => {
+          onNavigate?.();
+          logout();
+        }}
         sx={{
           display: "flex",
           alignItems: "center",

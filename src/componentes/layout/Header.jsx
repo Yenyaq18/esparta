@@ -24,12 +24,14 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import PendingActionsRoundedIcon from "@mui/icons-material/PendingActionsRounded";
+import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 
 import { COLORS } from "../../utils/constants";
 import { apiAdmin } from "../../utils/apiAdmin";
 import { useAuth } from "../../hooks/useAuth";
 
-export default function Header({ role = "estudiante" }) {
+export default function Header({ role = "estudiante", onOpenMenu }) {
   const { user } = useAuth();
   const [agendaAbierta, setAgendaAbierta] = useState(false);
   const [nuevaNota, setNuevaNota] = useState("");
@@ -138,15 +140,32 @@ export default function Header({ role = "estudiante" }) {
       {/* HEADER PRINCIPAL */}
       <Box
         sx={{
-          height: 72,
-          px: 3,
+          minHeight: { xs: 64, md: 72 },
+          px: { xs: 1.5, sm: 3 },
           display: "flex",
           alignItems: "center",
-          justifyContent: "flex-end",
-          gap: 1.5,
+          justifyContent: { xs: "space-between", md: "flex-end" },
+          gap: 1,
           backgroundColor: COLORS.bgApp,
         }}
       >
+        <IconButton
+          aria-label="Abrir menú"
+          onClick={onOpenMenu}
+          sx={{
+            display: { xs: "inline-flex", md: "none" },
+            width: 40,
+            height: 40,
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #E2E8F0",
+            color: COLORS.navy,
+            flexShrink: 0,
+          }}
+        >
+          <MenuRoundedIcon />
+        </IconButton>
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
         {(role === "admin" || role === "director") && pendientesCount > 0 && (
           <Chip
             icon={<NotificationsActiveRoundedIcon sx={{ fontSize: 16 }} />}
@@ -163,8 +182,9 @@ export default function Header({ role = "estudiante" }) {
             size="small"
             sx={{
               cursor: "pointer",
+              maxWidth: { xs: "calc(100vw - 125px)", sm: "none" },
               fontWeight: 700,
-              fontSize: "0.76rem",
+              fontSize: { xs: "0.7rem", sm: "0.76rem" },
               px: 0.6,
               height: 32,
               backgroundColor: atencionCount > 0 ? "#FEF2F2" : "#FFFBEB",
@@ -186,6 +206,7 @@ export default function Header({ role = "estudiante" }) {
               sx={{
                 width: 42,
                 height: 42,
+                flexShrink: 0,
                 backgroundColor: "#FFFFFF",
                 border: "1px solid #E2E8F0",
                 color: "#475569",
@@ -202,6 +223,7 @@ export default function Header({ role = "estudiante" }) {
             </IconButton>
           </Tooltip>
         )}
+        </Box>
       </Box>
 
       {/* AGENDA DRAWER */}
@@ -222,37 +244,27 @@ export default function Header({ role = "estudiante" }) {
         }}
         PaperProps={{
           sx: {
-            width: { xs: "100vw", sm: 640, md: 680 },
-            height: "calc(100svh - 48px)",
+            width: { xs: "100%", sm: 540, md: 640 },
+            height: { xs: "100dvh", sm: "calc(100svh - 48px)" },
             maxHeight: "none",
-            top: "24px",
-            bottom: "24px",
-            px: { xs: 3, sm: 5 },
-            py: 3,
+            top: { xs: 0, sm: "24px" },
+            bottom: { xs: 0, sm: "24px" },
+            px: { xs: 2, sm: 5 },
+            py: { xs: 2, sm: 3 },
             backgroundColor: "#F8FAFC",
             display: "flex",
             flexDirection: "column",
             boxShadow: "-18px 0 50px rgba(15, 23, 42, 0.18)",
-            borderRadius: { xs: "22px 0 0 22px", sm: "22px 0 0 22px" },
-            borderLeft: "1px solid #E2E8F0",
-            "&::before": {
-              content: '""',
-              position: "absolute",
-              left: 10,
-              top: "50%",
-              width: 5,
-              height: 88,
-              transform: "translateY(-50%)",
-              borderRadius: "999px",
-              background: "linear-gradient(180deg, #CBD5E1 0%, #94A3B8 100%)",
-              boxShadow: "0 2px 8px rgba(15, 23, 42, 0.12)",
-            },
+            borderRadius: { xs: 0, sm: "22px 0 0 22px" },
+            borderLeft: { xs: "none", sm: "1px solid #E2E8F0" },
+            boxSizing: "border-box",
           },
         }}
       >
         <Box
           aria-label="Arrastra para cerrar"
           sx={{
+            display: { xs: "none", sm: "block" },
             width: 42,
             height: 4,
             borderRadius: "999px",
@@ -264,17 +276,19 @@ export default function Header({ role = "estudiante" }) {
         />
 
         {/* CABECERA */}
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", mb: 3 }}>
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1.5, width: "100%" }}>
-            <Box sx={{ textAlign: "center" }}>
-              <Typography sx={{ color: COLORS.navy, fontWeight: 850, fontSize: "1.32rem", lineHeight: 1.15 }}>
-                Mi Agenda
-              </Typography>
-              <Typography sx={{ color: COLORS.slate, fontSize: "0.82rem", mt: 0.45 }}>
-                Organiza tus tareas y compromisos
-              </Typography>
-            </Box>
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2.5 }}>
+          <Box sx={{ width: 32 }} />
+          <Box sx={{ textAlign: "center" }}>
+            <Typography sx={{ color: COLORS.navy, fontWeight: 850, fontSize: "1.25rem", lineHeight: 1.15 }}>
+              Mi Agenda
+            </Typography>
+            <Typography sx={{ color: COLORS.slate, fontSize: "0.8rem", mt: 0.35 }}>
+              Organiza tus tareas y compromisos
+            </Typography>
           </Box>
+          <IconButton aria-label="Cerrar agenda" size="small" onClick={() => setAgendaAbierta(false)}>
+            <CloseRoundedIcon />
+          </IconButton>
         </Box>
 
         {/* MÉTRICAS DE RESUMEN */}

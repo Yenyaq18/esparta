@@ -112,7 +112,7 @@ export default function Dashboard() {
             
             {/* Estado de Bimestres */}
             <Card title="Estado de Bimestres">
-              <Grid container spacing={5.5}>
+              <Grid container spacing={{ xs: 1.5, sm: 2.5 }}>
                 {(config?.bimestres || []).map((b) => (
                   <Grid item xs={6} sm={6} md={3} key={b.nombre}>
                     <Box
