@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Box,
   Chip,
@@ -16,8 +17,11 @@ import {
   LinearProgress,
   FormControl,
   InputLabel,
+  ListItemIcon,
+  Menu,
   Select,
   MenuItem,
+  Snackbar,
   Alert
 } from "@mui/material";
 
@@ -27,10 +31,15 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import EditRoundedIcon from "@mui/icons-material/EditRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 
 import { apiDirector } from "../utils/apiDirector";
 
 export default function Profesores() {
+  const [searchParams] = useSearchParams();
   const [profesoresList, setProfesoresList] = useState([]);
   const [aulas, setAulas] = useState([]);
   const [cursosDisponibles, setCursosDisponibles] = useState([]);
@@ -40,17 +49,31 @@ export default function Profesores() {
   const [newProfesor, setNewProfesor] = useState({ nombre: "", email: "", aula: "", cursos: [] });
   const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("activos");
+
+  const [menuAnchor, setMenuAnchor] = useState(null);
+  const [menuProfesor, setMenuProfesor] = useState(null);
+  const [editProfesor, setEditProfesor] = useState(null);
+  const [editForm, setEditForm] = useState({ nombre: "", email: "", salones: [], cursos: [] });
+  const [confirmEliminar, setConfirmEliminar] = useState(null);
 
   // Todo viene de la base de datos
   useEffect(() => {
     Promise.all([apiDirector.profesores(), apiDirector.aulas(), apiDirector.cursos()])
       .then(([p, a, c]) => {
-        setProfesoresList(p.profesores || []);
+        const lista = p.profesores || [];
+        setProfesoresList(lista);
         setAulas(Object.keys(a.aulas || {}));
         setCursosDisponibles((c.cursos || []).map((x) => x.nombre));
+        const profIdParam = Number(searchParams.get("profesorId"));
+        if (profIdParam) {
+          const encontrado = lista.find((x) => x.id === profIdParam);
+          if (encontrado) setSelectedProfesor(encontrado);
+        }
       })
       .catch((err) => setError(err.message));
-  }, []);
+  }, [searchParams]);
 
   // Agregar / quitar un curso de un profesor (se guarda en la BD)
   const actualizarCursos = async (curso, accion) => {
@@ -96,6 +119,68 @@ export default function Profesores() {
       setFormError(err.message || "No se pudo guardar el profesor.");
     }
   };
+
+  const abrirEditarProfesor = (prof) => {
+    setFormError("");
+    setEditProfesor(prof);
+    setEditForm({
+      nombre: prof.nombre || "",
+      email: prof.email || "",
+      salones: prof.salones || (prof.aula ? prof.aula.split(",").map((s) => s.trim()).filter(Boolean) : []),
+      cursos: prof.cursos || [],
+    });
+  };
+
+  const guardarEdicionProfesor = async () => {
+    if (!editProfesor || !editForm.nombre.trim()) {
+      setFormError("El nombre completo es obligatorio.");
+      return;
+    }
+    try {
+      const res = await apiDirector.editarProfesor({
+        profesor_id: editProfesor.id,
+        nombre: editForm.nombre.trim(),
+        email: editForm.email.trim(),
+        salones: editForm.salones,
+        cursos: editForm.cursos,
+      });
+      setProfesoresList(res.profesores || []);
+      setEditProfesor(null);
+      setToast(res.mensaje || "Profesor actualizado.");
+    } catch (err) {
+      setFormError(err.message || "No se pudo actualizar el profesor.");
+    }
+  };
+
+  const ejecutarEliminarProfesor = async () => {
+    if (!confirmEliminar) return;
+    const prof = confirmEliminar;
+    setConfirmEliminar(null);
+    try {
+      const res = await apiDirector.eliminarProfesor(prof.id);
+      setProfesoresList(res.profesores || []);
+      if (selectedProfesor?.id === prof.id) setSelectedProfesor(null);
+      setToast(res.mensaje || "Profesor desactivado.");
+    } catch (err) {
+      setError(err.message || "No se pudo desactivar al profesor.");
+    }
+  };
+
+  const ejecutarRestaurarProfesor = async (prof) => {
+    try {
+      const res = await apiDirector.restaurarProfesor(prof.id);
+      setProfesoresList(res.profesores || []);
+      setToast(res.mensaje || "Profesor restaurado.");
+    } catch (err) {
+      setError(err.message || "No se pudo restaurar al profesor.");
+    }
+  };
+
+  const activosCount = profesoresList.filter((p) => p.activo !== false).length;
+  const inactivosCount = profesoresList.filter((p) => p.activo === false).length;
+  const profesoresVisibles = profesoresList.filter((p) =>
+    filtroEstado === "inactivos" ? p.activo === false : p.activo !== false
+  );
 
   return (
     <Box sx={{ maxWidth: 1300, mx: "auto", px: { xs: 2, md: 4 }, py: { xs: 3, md: 4 } }}>
@@ -151,6 +236,32 @@ export default function Profesores() {
         </Button>
       </Box>
 
+      {/* Filtro Activos / Inactivos */}
+      <Box sx={{ display: "flex", gap: 1, mb: 3, flexWrap: "wrap" }}>
+        <Chip
+          label={`Activos (${activosCount})`}
+          onClick={() => setFiltroEstado("activos")}
+          sx={{
+            fontWeight: 700,
+            cursor: "pointer",
+            backgroundColor: filtroEstado === "activos" ? "#2563EB" : "#FFFFFF",
+            color: filtroEstado === "activos" ? "#FFFFFF" : "#475569",
+            border: "1px solid #E2E8F0",
+          }}
+        />
+        <Chip
+          label={`Inactivos / Eliminados (${inactivosCount})`}
+          onClick={() => setFiltroEstado("inactivos")}
+          sx={{
+            fontWeight: 700,
+            cursor: "pointer",
+            backgroundColor: filtroEstado === "inactivos" ? "#FEF3C7" : "#FFFFFF",
+            color: filtroEstado === "inactivos" ? "#B45309" : "#475569",
+            border: "1px solid #E2E8F0",
+          }}
+        />
+      </Box>
+
       {/* ── GRID DE DOCENTES ── */}
       <Box
         sx={{
@@ -159,7 +270,7 @@ export default function Profesores() {
           gap: 3
         }}
       >
-        {profesoresList.map((profesor) => {
+        {profesoresVisibles.map((profesor) => {
           const numCursos = profesor.cursos?.length || 0;
           const porcentajeCarga = Math.min((numCursos / 5) * 100, 100); // 5 cursos max simulados
           const esActivo = profesor.estado === "Activo" || profesor.estado === "En clase";
@@ -232,8 +343,16 @@ export default function Profesores() {
                     </Box>
                   </Box>
 
-                  <IconButton size="small" onClick={(e) => { e.stopPropagation(); setSelectedProfesor(profesor); }}>
-                    <MoreVertIcon sx={{ fontSize: 18, color: "#94A3B8" }} />
+                  <IconButton
+                    size="small"
+                    aria-label={`Opciones de ${profesor.nombre}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuAnchor(e.currentTarget);
+                      setMenuProfesor(profesor);
+                    }}
+                  >
+                    <MoreVertIcon sx={{ fontSize: 18, color: "#64748B" }} />
                   </IconButton>
                 </Box>
 
@@ -497,6 +616,141 @@ export default function Profesores() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Menú de tres puntitos del profesor */}
+      <Menu
+        anchorEl={menuAnchor}
+        open={Boolean(menuAnchor)}
+        onClose={() => setMenuAnchor(null)}
+        transformOrigin={{ horizontal: "right", vertical: "top" }}
+        anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+      >
+        <MenuItem
+          onClick={() => {
+            const prof = menuProfesor;
+            setMenuAnchor(null);
+            if (prof) setSelectedProfesor(prof);
+          }}
+        >
+          <ListItemIcon><VisibilityRoundedIcon fontSize="small" /></ListItemIcon>
+          Ver / Gestionar cursos
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            const prof = menuProfesor;
+            setMenuAnchor(null);
+            if (prof) abrirEditarProfesor(prof);
+          }}
+        >
+          <ListItemIcon><EditRoundedIcon fontSize="small" /></ListItemIcon>
+          Editar profesor
+        </MenuItem>
+        {menuProfesor?.activo === false ? (
+          <MenuItem
+            onClick={() => {
+              const prof = menuProfesor;
+              setMenuAnchor(null);
+              if (prof) ejecutarRestaurarProfesor(prof);
+            }}
+            sx={{ color: "#0F766E" }}
+          >
+            <ListItemIcon><RestoreRoundedIcon fontSize="small" sx={{ color: "#0F766E" }} /></ListItemIcon>
+            Restaurar profesor
+          </MenuItem>
+        ) : (
+          <MenuItem
+            onClick={() => {
+              const prof = menuProfesor;
+              setMenuAnchor(null);
+              if (prof) setConfirmEliminar(prof);
+            }}
+            sx={{ color: "#DC2626" }}
+          >
+            <ListItemIcon><DeleteOutlineRoundedIcon fontSize="small" sx={{ color: "#DC2626" }} /></ListItemIcon>
+            Eliminar / Desactivar
+          </MenuItem>
+        )}
+      </Menu>
+
+      {/* Modal Editar Profesor */}
+      <Dialog
+        open={Boolean(editProfesor)}
+        onClose={() => setEditProfesor(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: "16px", p: 1 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Editar profesor</DialogTitle>
+        <DialogContent dividers>
+          {formError && <Alert severity="error" sx={{ mb: 2 }}>{formError}</Alert>}
+          <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
+            <TextField
+              label="Nombre completo"
+              value={editForm.nombre}
+              onChange={(e) => setEditForm((p) => ({ ...p, nombre: e.target.value }))}
+              required
+            />
+            <TextField
+              label="Correo institucional"
+              type="email"
+              value={editForm.email}
+              onChange={(e) => setEditForm((p) => ({ ...p, email: e.target.value }))}
+            />
+            <FormControl>
+              <InputLabel>Aulas asignadas</InputLabel>
+              <Select
+                label="Aulas asignadas"
+                multiple
+                value={editForm.salones}
+                onChange={(e) => setEditForm((p) => ({ ...p, salones: e.target.value }))}
+                renderValue={(selected) => selected.join(", ")}
+              >
+                {aulas.map((aula) => (
+                  <MenuItem key={aula} value={aula}>Aula {aula}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl>
+              <InputLabel>Cursos asignados</InputLabel>
+              <Select
+                label="Cursos asignados"
+                multiple
+                value={editForm.cursos}
+                onChange={(e) => setEditForm((p) => ({ ...p, cursos: e.target.value }))}
+                renderValue={(selected) => selected.join(", ")}
+              >
+                {cursosDisponibles.map((nombreCurso) => (
+                  <MenuItem key={nombreCurso} value={nombreCurso}>{nombreCurso}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setEditProfesor(null)} sx={{ textTransform: "none" }}>Cancelar</Button>
+          <Button variant="contained" onClick={guardarEdicionProfesor} sx={{ textTransform: "none" }}>
+            Guardar cambios
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirmar Eliminar Profesor */}
+      <Dialog open={Boolean(confirmEliminar)} onClose={() => setConfirmEliminar(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Desactivar profesor</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: "0.9rem", color: "#475569" }}>
+            ¿Deseas desactivar a <strong>{confirmEliminar?.nombre}</strong>? No podrá iniciar sesión, pero sus cursos y registros se conservan y podrás restaurarlo desde <strong>Inactivos / Eliminados</strong>.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setConfirmEliminar(null)} sx={{ textTransform: "none" }}>Cancelar</Button>
+          <Button variant="contained" color="error" onClick={ejecutarEliminarProfesor} sx={{ textTransform: "none" }}>
+            Sí, eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={!!toast} autoHideDuration={3500} onClose={() => setToast("")} message={toast} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} />
 
     </Box>
   );

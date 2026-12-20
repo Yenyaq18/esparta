@@ -14,6 +14,9 @@ export const apiDirector = {
   guardarCurso: (curso_id, horas, area, profesor_id) =>
     request("dir_guardar_curso", { curso_id, horas, area, profesor_id }, "POST"),
   agregarProfesor: (datos) => request("dir_agregar_profesor", datos, "POST"),
+  editarProfesor: (datos) => request("dir_editar_profesor", datos, "POST"),
+  eliminarProfesor: (profesor_id) => request("dir_eliminar_profesor", { profesor_id }, "POST"),
+  restaurarProfesor: (profesor_id) => request("dir_restaurar_profesor", { profesor_id }, "POST"),
   profesorCurso: (profesor_id, curso, accion) => request("dir_prof_curso", { profesor_id, curso, accion }, "POST"),
   // Copias de seguridad
   listarCopias: () => request("dir_copias_listar"),

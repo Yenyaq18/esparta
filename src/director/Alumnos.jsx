@@ -7,37 +7,59 @@ import {
 	DialogContent,
 	DialogTitle,
 	FormControl,
+	IconButton,
 	InputLabel,
+	ListItemIcon,
+	Menu,
 	MenuItem,
 	Select,
+	Snackbar,
 	Stack,
 	TextField,
 	Typography,
 } from "@mui/material";
 import PersonAddAlt1RoundedIcon from "@mui/icons-material/PersonAddAlt1Rounded";
+import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import EditRoundedIcon from "@mui/icons-material/EditRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Card from "../componentes/ui/Card";
 import Table from "../componentes/ui/Table";
 import Button from "../componentes/ui/Button";
 import { COLORS } from "../utils/constants";
+import { apiAdmin } from "../utils/apiAdmin";
 import { apiDirector } from "../utils/apiDirector";
 
 export default function Alumnos() {
 	const [aulas, setAulas] = useState({});
+	const [inactivos, setInactivos] = useState([]);
 	const [aulaElegida, setAula] = useState("TODOS");
 	const [error, setError] = useState("");
+	const [toast, setToast] = useState("");
 	const [modalOpen, setModalOpen] = useState(false);
 	const [guardando, setGuardando] = useState(false);
 	const [formError, setFormError] = useState("");
 	const [form, setForm] = useState({ alumno: "", salon: "", tutor: "" });
 	const [creado, setCreado] = useState(null); // { mensaje, usuario, clave_inicial }
+
+	const [menuAnchor, setMenuAnchor] = useState(null);
+	const [menuAlumno, setMenuAlumno] = useState(null);
+	const [detalleAlumno, setDetalleAlumno] = useState(null);
+	const [editTarget, setEditTarget] = useState(null);
+	const [editForm, setEditForm] = useState({ nuevo_nombre: "", nuevo_salon: "", tutor: "" });
+	const [confirmEliminar, setConfirmEliminar] = useState(null);
 	const aula = aulaElegida;
 
 	const cargarAulas = () =>
 		apiDirector
 			.aulas()
-			.then((res) => setAulas(res.aulas || {}))
+			.then((res) => {
+				setAulas(res.aulas || {});
+				setInactivos(res.inactivos || []);
+			})
 			.catch((err) => setError(err.message));
 
 	useEffect(() => {
@@ -85,7 +107,60 @@ export default function Alumnos() {
 	const todosLosAlumnos = Object.entries(aulas).flatMap(([nombreAula, alumnos]) =>
 		alumnos.map((alumno) => ({ ...alumno, aula: alumno.aula || nombreAula }))
 	);
-	const alumnosVisibles = aula === "TODOS" ? todosLosAlumnos : (aulas[aula] || []);
+	const alumnosVisibles =
+		aula === "INACTIVOS"
+			? inactivos
+			: aula === "TODOS"
+				? todosLosAlumnos
+				: (aulas[aula] || []);
+
+	const abrirEditar = (al) => {
+		setEditTarget(al);
+		setEditForm({ nuevo_nombre: al.nombre, nuevo_salon: al.aula, tutor: al.tutor || "" });
+	};
+
+	const guardarEdicion = async () => {
+		if (!editTarget || !editForm.nuevo_nombre.trim() || !editForm.nuevo_salon) return;
+		setGuardando(true);
+		try {
+			const res = await apiAdmin.editarAlumno({
+				id: editTarget.id,
+				nuevo_nombre: editForm.nuevo_nombre,
+				nuevo_salon: editForm.nuevo_salon,
+				tutor: editForm.tutor,
+			});
+			setToast(res.mensaje || "Alumno actualizado.");
+			setEditTarget(null);
+			await cargarAulas();
+		} catch (err) {
+			setError(err.message || "No se pudo actualizar el alumno.");
+		} finally {
+			setGuardando(false);
+		}
+	};
+
+	const ejecutarEliminar = async () => {
+		if (!confirmEliminar) return;
+		const al = confirmEliminar;
+		setConfirmEliminar(null);
+		try {
+			const res = await apiAdmin.eliminarAlumno({ id: al.id });
+			setToast(res.mensaje || "Alumno desactivado.");
+			await cargarAulas();
+		} catch (err) {
+			setError(err.message || "No se pudo desactivar el alumno.");
+		}
+	};
+
+	const ejecutarRestaurar = async (al) => {
+		try {
+			const res = await apiAdmin.restaurarAlumno({ id: al.id });
+			setToast(res.mensaje || "Alumno restaurado.");
+			await cargarAulas();
+		} catch (err) {
+			setError(err.message || "No se pudo restaurar el alumno.");
+		}
+	};
 
 	const columns = [
 		{ key: "codigo", label: "Código" },
@@ -117,7 +192,29 @@ export default function Alumnos() {
 		{
 			key: "estado",
 			label: "Estado",
-			render: () => <Chip label="Matriculado" size="small" sx={{ color: "#0F766E", backgroundColor: "#DCEDEA", fontWeight: 700 }} />,
+			render: (row) =>
+				row.activo === false ? (
+					<Chip label="Inactivo" size="small" sx={{ color: "#B45309", backgroundColor: "#FEF3C7", fontWeight: 700 }} />
+				) : (
+					<Chip label="Matriculado" size="small" sx={{ color: "#0F766E", backgroundColor: "#DCEDEA", fontWeight: 700 }} />
+				),
+		},
+		{
+			key: "acciones",
+			label: "",
+			align: "right",
+			render: (row) => (
+				<IconButton
+					size="small"
+					aria-label={`Opciones de ${row.nombre}`}
+					onClick={(e) => {
+						setMenuAnchor(e.currentTarget);
+						setMenuAlumno(row);
+					}}
+				>
+					<MoreVertRoundedIcon fontSize="small" />
+				</IconButton>
+			),
 		},
 	];
 
@@ -161,14 +258,150 @@ export default function Alumnos() {
 						Aula {nombreAula} ({aulas[nombreAula].length})
 					</Button>
 				))}
+				<Button variant={aula === "INACTIVOS" ? "primary" : "outline"} onClick={() => setAula("INACTIVOS")}>
+					Inactivos ({inactivos.length})
+				</Button>
 			</Box>
 			<Card
-				title={aula === "TODOS" ? "Todos los alumnos" : `Alumnos del aula ${aula}`}
+				title={
+					aula === "INACTIVOS"
+						? "Alumnos inactivos / eliminados"
+						: aula === "TODOS"
+							? "Todos los alumnos"
+							: `Alumnos del aula ${aula}`
+				}
 				subtitle={`${alumnosVisibles.length} alumno(s)`}
 				action={<Button component={Link} to="/director/notas" variant="outline" size="small">Modificar notas</Button>}
 			>
 				<Table columns={columns} rows={alumnosVisibles} />
 			</Card>
+
+			<Menu
+				anchorEl={menuAnchor}
+				open={Boolean(menuAnchor)}
+				onClose={() => setMenuAnchor(null)}
+				transformOrigin={{ horizontal: "right", vertical: "top" }}
+				anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+			>
+				<MenuItem
+					onClick={() => {
+						const al = menuAlumno;
+						setMenuAnchor(null);
+						if (al) setDetalleAlumno(al);
+					}}
+				>
+					<ListItemIcon><VisibilityRoundedIcon fontSize="small" /></ListItemIcon>
+					Ver detalle
+				</MenuItem>
+				<MenuItem
+					onClick={() => {
+						const al = menuAlumno;
+						setMenuAnchor(null);
+						if (al) abrirEditar(al);
+					}}
+				>
+					<ListItemIcon><EditRoundedIcon fontSize="small" /></ListItemIcon>
+					Editar
+				</MenuItem>
+				{menuAlumno?.activo === false ? (
+					<MenuItem
+						onClick={() => {
+							const al = menuAlumno;
+							setMenuAnchor(null);
+							if (al) ejecutarRestaurar(al);
+						}}
+						sx={{ color: "#0F766E" }}
+					>
+						<ListItemIcon><RestoreRoundedIcon fontSize="small" sx={{ color: "#0F766E" }} /></ListItemIcon>
+						Restaurar
+					</MenuItem>
+				) : (
+					<MenuItem
+						onClick={() => {
+							const al = menuAlumno;
+							setMenuAnchor(null);
+							if (al) setConfirmEliminar(al);
+						}}
+						sx={{ color: "#DC2626" }}
+					>
+						<ListItemIcon><DeleteOutlineRoundedIcon fontSize="small" sx={{ color: "#DC2626" }} /></ListItemIcon>
+						Eliminar
+					</MenuItem>
+				)}
+			</Menu>
+
+			<Dialog open={Boolean(detalleAlumno)} onClose={() => setDetalleAlumno(null)} maxWidth="xs" fullWidth>
+				<DialogTitle sx={{ fontWeight: 800 }}>Detalle del alumno</DialogTitle>
+				<DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 1.2 }}>
+					{detalleAlumno && (
+						<>
+							<Typography sx={{ fontWeight: 800, color: COLORS.navy }}>{detalleAlumno.nombre}</Typography>
+							<Typography sx={{ fontSize: "0.85rem", color: COLORS.slate }}>
+								<strong>Código:</strong> {detalleAlumno.codigo} · <strong>Usuario:</strong> {detalleAlumno.usuario || "—"}
+							</Typography>
+							<Typography sx={{ fontSize: "0.85rem", color: COLORS.slate }}>
+								<strong>Aula:</strong> {detalleAlumno.aula} · <strong>Tutor:</strong> {detalleAlumno.tutor || "—"}
+							</Typography>
+						</>
+					)}
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setDetalleAlumno(null)}>Cerrar</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Dialog open={Boolean(editTarget)} onClose={() => setEditTarget(null)} maxWidth="xs" fullWidth>
+				<DialogTitle sx={{ fontWeight: 800 }}>Editar alumno</DialogTitle>
+				<DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2 }}>
+					<TextField
+						label="Apellidos y nombres"
+						size="small"
+						fullWidth
+						value={editForm.nuevo_nombre}
+						onChange={(e) => setEditForm((p) => ({ ...p, nuevo_nombre: e.target.value }))}
+					/>
+					<FormControl fullWidth size="small">
+						<InputLabel>Aula / Salón</InputLabel>
+						<Select
+							value={editForm.nuevo_salon}
+							label="Aula / Salón"
+							onChange={(e) => setEditForm((p) => ({ ...p, nuevo_salon: e.target.value }))}
+						>
+							{listaAulas.map((s) => (
+								<MenuItem key={s} value={s}>Aula {s}</MenuItem>
+							))}
+						</Select>
+					</FormControl>
+					<TextField
+						label="Tutor"
+						size="small"
+						fullWidth
+						value={editForm.tutor}
+						onChange={(e) => setEditForm((p) => ({ ...p, tutor: e.target.value }))}
+					/>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button variant="outline" onClick={() => setEditTarget(null)}>Cancelar</Button>
+					<Button loading={guardando} onClick={guardarEdicion}>Guardar cambios</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Dialog open={Boolean(confirmEliminar)} onClose={() => setConfirmEliminar(null)} maxWidth="xs" fullWidth>
+				<DialogTitle sx={{ fontWeight: 800 }}>Desactivar alumno</DialogTitle>
+				<DialogContent>
+					<Typography sx={{ fontSize: "0.9rem", color: COLORS.slate }}>
+						¿Deseas desactivar a <strong>{confirmEliminar?.nombre}</strong>? Sus notas y asistencias se conservan y podrás restaurarlo en la pestaña <strong>Inactivos</strong>.
+					</Typography>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button variant="outline" onClick={() => setConfirmEliminar(null)}>Cancelar</Button>
+					<Button onClick={ejecutarEliminar} sx={{ backgroundColor: "#DC2626", "&:hover": { backgroundColor: "#B91C1C" } }}>
+						Sí, eliminar
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Snackbar open={!!toast} autoHideDuration={3500} onClose={() => setToast("")} message={toast} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} />
 
 			<Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="xs" fullWidth>
 				<Box component="form" onSubmit={guardarAlumno}>

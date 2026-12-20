@@ -2,6 +2,14 @@ import { useState, useMemo, useEffect } from "react";
 import { 
   Box, 
   Chip, 
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  ListItemIcon,
+  Menu,
+  MenuItem,
+  Snackbar,
   Typography, 
   Avatar, 
   LinearProgress, 
@@ -16,7 +24,11 @@ import SchoolIcon from "@mui/icons-material/School";
 import ClassIcon from "@mui/icons-material/Class";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
-import { Link } from "react-router-dom";
+import EditRoundedIcon from "@mui/icons-material/EditRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
+import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
+import { Link, useNavigate } from "react-router-dom";
 
 import Card from "../componentes/ui/Card";
 import { COLORS } from "../utils/constants";
@@ -31,13 +43,18 @@ const MAPA_ICONOS = [
 ];
 
 export default function DirectorDashboard() {
+  const navigate = useNavigate();
   const [bimestres, setBimestres] = useState([]);
   const [profesores, setProfesores] = useState([]);
   const [cursos, setCursos] = useState([]);
   const [resumen, setResumen] = useState(null);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [menuAnchor, setMenuAnchor] = useState(null);
+  const [menuProfesor, setMenuProfesor] = useState(null);
+  const [confirmEliminar, setConfirmEliminar] = useState(null);
 
-  useEffect(() => {
+  const cargarDashboard = () =>
     Promise.all([apiDirector.bimestres(), apiDirector.profesores(), apiDirector.cursos(), apiDirector.resumen()])
       .then(([b, p, c, r]) => {
         setBimestres(b.bimestres || []);
@@ -46,7 +63,33 @@ export default function DirectorDashboard() {
         setResumen(r);
       })
       .catch((err) => setError(err.message));
+
+  useEffect(() => {
+    cargarDashboard();
   }, []);
+
+  const ejecutarEliminarProfesor = async () => {
+    if (!confirmEliminar) return;
+    const prof = confirmEliminar;
+    setConfirmEliminar(null);
+    try {
+      const res = await apiDirector.eliminarProfesor(prof.id);
+      setToast(res.mensaje || "Profesor desactivado.");
+      await cargarDashboard();
+    } catch (err) {
+      setError(err.message || "No se pudo desactivar el profesor.");
+    }
+  };
+
+  const ejecutarRestaurarProfesor = async (prof) => {
+    try {
+      const res = await apiDirector.restaurarProfesor(prof.id);
+      setToast(res.mensaje || "Profesor restaurado.");
+      await cargarDashboard();
+    } catch (err) {
+      setError(err.message || "No se pudo restaurar el profesor.");
+    }
+  };
 
   const bimestreActivo = bimestres.find((b) => b.habilitado);
 
@@ -268,7 +311,7 @@ export default function DirectorDashboard() {
           }
         >
           <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
-            {profesores.map((profesor) => (
+            {profesores.filter((p) => p.activo !== false).map((profesor) => (
               <Box 
                 key={profesor.id} 
                 sx={{ 
@@ -305,8 +348,15 @@ export default function DirectorDashboard() {
                 </Box>
 
                 <Tooltip title="Opciones">
-                  <IconButton size="small">
-                    <MoreVertIcon sx={{ fontSize: 18, color: "#94A3B8" }} />
+                  <IconButton
+                    size="small"
+                    aria-label={`Opciones de ${profesor.nombre}`}
+                    onClick={(e) => {
+                      setMenuAnchor(e.currentTarget);
+                      setMenuProfesor(profesor);
+                    }}
+                  >
+                    <MoreVertIcon sx={{ fontSize: 18, color: "#64748B" }} />
                   </IconButton>
                 </Tooltip>
               </Box>
@@ -378,6 +428,79 @@ export default function DirectorDashboard() {
           ))}
         </Box>
       </Card>
+
+      <Menu
+        anchorEl={menuAnchor}
+        open={Boolean(menuAnchor)}
+        onClose={() => setMenuAnchor(null)}
+        transformOrigin={{ horizontal: "right", vertical: "top" }}
+        anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+      >
+        <MenuItem
+          onClick={() => {
+            const prof = menuProfesor;
+            setMenuAnchor(null);
+            if (prof) navigate(`/director/profesores?profesorId=${prof.id}`);
+          }}
+        >
+          <ListItemIcon><EditRoundedIcon fontSize="small" /></ListItemIcon>
+          Gestionar / Editar profesor
+        </MenuItem>
+        {menuProfesor?.curso && menuProfesor.curso !== "Sin asignar" && (
+          <MenuItem
+            onClick={() => {
+              const curso = menuProfesor.curso;
+              setMenuAnchor(null);
+              navigate(`/director/notas?curso=${encodeURIComponent(curso)}`);
+            }}
+          >
+            <ListItemIcon><FactCheckRoundedIcon fontSize="small" /></ListItemIcon>
+            Ver notas de {menuProfesor.curso}
+          </MenuItem>
+        )}
+        {menuProfesor?.activo === false ? (
+          <MenuItem
+            onClick={() => {
+              const prof = menuProfesor;
+              setMenuAnchor(null);
+              if (prof) ejecutarRestaurarProfesor(prof);
+            }}
+            sx={{ color: "#0F766E" }}
+          >
+            <ListItemIcon><RestoreRoundedIcon fontSize="small" sx={{ color: "#0F766E" }} /></ListItemIcon>
+            Restaurar profesor
+          </MenuItem>
+        ) : (
+          <MenuItem
+            onClick={() => {
+              const prof = menuProfesor;
+              setMenuAnchor(null);
+              if (prof) setConfirmEliminar(prof);
+            }}
+            sx={{ color: "#DC2626" }}
+          >
+            <ListItemIcon><DeleteOutlineRoundedIcon fontSize="small" sx={{ color: "#DC2626" }} /></ListItemIcon>
+            Eliminar / Desactivar
+          </MenuItem>
+        )}
+      </Menu>
+
+      <Dialog open={Boolean(confirmEliminar)} onClose={() => setConfirmEliminar(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Desactivar profesor</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: "0.9rem", color: "#475569" }}>
+            ¿Deseas desactivar a <strong>{confirmEliminar?.nombre}</strong>? Podrás restaurarlo luego desde <strong>Profesores → Inactivos</strong>.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setConfirmEliminar(null)} sx={{ textTransform: "none" }}>Cancelar</Button>
+          <Button variant="contained" color="error" onClick={ejecutarEliminarProfesor} sx={{ textTransform: "none" }}>
+            Sí, eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={!!toast} autoHideDuration={3500} onClose={() => setToast("")} message={toast} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} />
 
     </Box>
   );

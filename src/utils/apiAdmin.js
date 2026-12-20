@@ -17,6 +17,11 @@ export const apiAdmin = {
   editarNota: (bimestre, salon, curso, alumno, col_idx, nueva_nota) =>
     request("editar_nota", { bimestre, salon, curso, alumno, col_idx, nueva_nota }, "POST"),
   agregarAlumno: (alumno, salon, tutor) => request("agregar_alumno", { alumno, salon, tutor }, "POST"),
+  detalleAlumno: (params) => request("detalle_alumno", params),
+  getAlumnosInactivos: () => request("get_alumnos_inactivos"),
+  editarAlumno: (datos) => request("editar_alumno", datos, "POST"),
+  eliminarAlumno: (datos) => request("eliminar_alumno", datos, "POST"),
+  restaurarAlumno: (datos) => request("restaurar_alumno", datos, "POST"),
   // Asistencia
   getAsistenciaDia: (salon, fecha) => request("get_asistencia_dia", { salon, fecha }),
   guardarAsistencia: (fecha, datos) => request("guardar_asistencia", { fecha, datos }, "POST"),

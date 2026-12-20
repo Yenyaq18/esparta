@@ -29,8 +29,8 @@ export default function Sidebar({ role = "estudiante", mobile = false, onNavigat
       sx={{
         width: mobile ? 250 : 230,
         flexShrink: 0,
-        height: mobile ? "100%" : "100vh",
-        maxHeight: mobile ? "100%" : "100vh",
+        height: mobile ? "100%" : "100dvh",
+        maxHeight: mobile ? "100%" : "100dvh",
         position: mobile ? "relative" : "sticky",
         top: 0,
         background: "linear-gradient(160deg, #0D6B65 0%, #0F8178 48%, #084B4A 100%)",
@@ -38,12 +38,30 @@ export default function Sidebar({ role = "estudiante", mobile = false, onNavigat
         display: mobile ? "flex" : { xs: "none", md: "flex" },
         flexDirection: "column",
         overflow: "hidden",
-        py: 3,
+        py: 2,
         boxSizing: "border-box",
       }}
     >
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, px: 3, mb: 4 }}>
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          pr: 0.5,
+          scrollbarWidth: "thin",
+          scrollbarColor: "rgba(255,255,255,0.35) transparent",
+          "&::-webkit-scrollbar": { width: 6 },
+          "&::-webkit-scrollbar-track": { background: "transparent" },
+          "&::-webkit-scrollbar-thumb": {
+            backgroundColor: "rgba(255,255,255,0.32)",
+            borderRadius: "999px",
+          },
+          "&::-webkit-scrollbar-thumb:hover": {
+            backgroundColor: "rgba(255,255,255,0.5)",
+          },
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, px: 3, mb: 2.5 }}>
           <Box
             component="img"
             src={LOGO_URL}
@@ -89,7 +107,7 @@ export default function Sidebar({ role = "estudiante", mobile = false, onNavigat
                       alignItems: "center",
                       gap: 1.4,
                       px: 2,
-                      py: 1.1,
+                      py: 0.95,
                       border: 0,
                       borderLeft: isActive ? `3px solid ${COLORS.blue}` : "3px solid transparent",
                       borderRadius: "10px",
@@ -153,7 +171,7 @@ export default function Sidebar({ role = "estudiante", mobile = false, onNavigat
                   alignItems: "center",
                   gap: 1.4,
                   px: 2,
-                  py: 1.1,
+                  py: 0.95,
                   borderRadius: "10px",
                   textDecoration: "none",
                   color: "rgba(255,255,255,0.76)",

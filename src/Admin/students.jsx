@@ -24,7 +24,18 @@ import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
 import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
+import {
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  InputLabel,
+  Select,
+  TextField,
+} from "@mui/material";
 
 import StatCard from "../componentes/admin/StatCardProfesor";
 import Card from "../componentes/ui/Card";
@@ -49,7 +60,7 @@ function stringToColor(string) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-function StudentCard({ nombre, salon, onDelete }) {
+function StudentCard({ nombre, salon, inactivo = false, onDetail, onEdit, onDelete, onRestore }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
 
@@ -149,24 +160,49 @@ function StudentCard({ nombre, salon, onDelete }) {
             },
           }}
         >
-          <MenuItem onClick={handleClose} sx={{ fontSize: "0.8rem", color: COLORS.navy }}>
+          <MenuItem
+            onClick={() => {
+              handleClose();
+              onDetail?.();
+            }}
+            sx={{ fontSize: "0.8rem", color: COLORS.navy }}
+          >
             <ListItemIcon><VisibilityRoundedIcon fontSize="small" sx={{ color: COLORS.slate }} /></ListItemIcon>
             Ver Detalle
-          </MenuItem>
-          <MenuItem onClick={handleClose} sx={{ fontSize: "0.8rem", color: COLORS.navy }}>
-            <ListItemIcon><EditRoundedIcon fontSize="small" sx={{ color: COLORS.slate }} /></ListItemIcon>
-            Editar
           </MenuItem>
           <MenuItem
             onClick={() => {
               handleClose();
-              if (onDelete) onDelete(nombre);
+              onEdit?.();
             }}
-            sx={{ fontSize: "0.8rem", color: "#EF4444" }}
+            sx={{ fontSize: "0.8rem", color: COLORS.navy }}
           >
-            <ListItemIcon><DeleteOutlineRoundedIcon fontSize="small" sx={{ color: "#EF4444" }} /></ListItemIcon>
-            Eliminar
+            <ListItemIcon><EditRoundedIcon fontSize="small" sx={{ color: COLORS.slate }} /></ListItemIcon>
+            Editar
           </MenuItem>
+          {inactivo ? (
+            <MenuItem
+              onClick={() => {
+                handleClose();
+                onRestore?.();
+              }}
+              sx={{ fontSize: "0.8rem", color: "#0F766E" }}
+            >
+              <ListItemIcon><RestoreRoundedIcon fontSize="small" sx={{ color: "#0F766E" }} /></ListItemIcon>
+              Restaurar
+            </MenuItem>
+          ) : (
+            <MenuItem
+              onClick={() => {
+                handleClose();
+                onDelete?.();
+              }}
+              sx={{ fontSize: "0.8rem", color: "#EF4444" }}
+            >
+              <ListItemIcon><DeleteOutlineRoundedIcon fontSize="small" sx={{ color: "#EF4444" }} /></ListItemIcon>
+              Eliminar
+            </MenuItem>
+          )}
         </Menu>
       </Box>
     </Box>
@@ -191,6 +227,25 @@ export default function Students() {
   const [form, setForm] = useState({ alumno: "", salon: "", tutor: "" });
   const [saving, setSaving] = useState(false);
 
+  const [inactivos, setInactivos] = useState([]);
+  const [verInactivos, setVerInactivos] = useState(false);
+  const [detalleAlumno, setDetalleAlumno] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ nuevo_nombre: "", nuevo_salon: "", tutor: "" });
+  const [confirmEliminar, setConfirmEliminar] = useState(null); // { nombre, salon }
+
+  const cargarPorSalon = () =>
+    api
+      .getAlumnosPorSalon()
+      .then((res) => setAlumnosPorSalon(res.salones || {}))
+      .catch((err) => setError(err.message));
+
+  const cargarInactivos = () =>
+    api
+      .getAlumnosInactivos()
+      .then((res) => setInactivos(res.alumnos || []))
+      .catch(() => {});
+
   useEffect(() => {
     api
       .getConfig(user?.profesor)
@@ -203,10 +258,8 @@ export default function Students() {
   }, [user]);
 
   useEffect(() => {
-    api
-      .getAlumnosPorSalon()
-      .then((res) => setAlumnosPorSalon(res.salones || {}))
-      .catch((err) => setError(err.message));
+    cargarPorSalon();
+    cargarInactivos();
   }, []);
 
   const cargarAlumnos = () => {
@@ -251,15 +304,78 @@ export default function Students() {
       const res = await api.agregarAlumno(form.alumno, form.salon, form.tutor);
       setToast(res.mensaje || "Alumno agregado con éxito.");
       setModalOpen(false);
-      setAlumnosPorSalon((prev) => ({
-        ...prev,
-        [form.salon]: [...(prev[form.salon] || []), form.alumno.trim()],
-      }));
+      await cargarPorSalon();
       if (form.salon === salon) cargarAlumnos();
     } catch (err) {
       setError(err.message || "Error al agregar el alumno.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const verDetalle = async (nombreAlumno, salonAlumno, idAlumno) => {
+    try {
+      const res = await api.detalleAlumno(idAlumno ? { id: idAlumno } : { alumno: nombreAlumno, salon: salonAlumno });
+      setDetalleAlumno(res.alumno);
+    } catch (err) {
+      setError(err.message || "No se pudo obtener el detalle del alumno.");
+    }
+  };
+
+  const abrirEditar = async (nombreAlumno, salonAlumno, idAlumno) => {
+    try {
+      const res = await api.detalleAlumno(idAlumno ? { id: idAlumno } : { alumno: nombreAlumno, salon: salonAlumno });
+      const al = res.alumno;
+      setEditTarget(al);
+      setEditForm({ nuevo_nombre: al.nombre, nuevo_salon: al.salon, tutor: al.tutor || "" });
+    } catch (err) {
+      setError(err.message || "No se pudieron cargar los datos del alumno.");
+    }
+  };
+
+  const guardarEdicion = async () => {
+    if (!editTarget || !editForm.nuevo_nombre.trim() || !editForm.nuevo_salon) return;
+    setSaving(true);
+    try {
+      const res = await api.editarAlumno({
+        id: editTarget.id,
+        nuevo_nombre: editForm.nuevo_nombre,
+        nuevo_salon: editForm.nuevo_salon,
+        tutor: editForm.tutor,
+      });
+      setToast(res.mensaje || "Alumno actualizado.");
+      setEditTarget(null);
+      await Promise.all([cargarPorSalon(), cargarInactivos()]);
+      cargarAlumnos();
+    } catch (err) {
+      setError(err.message || "No se pudo actualizar el alumno.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const ejecutarEliminar = async () => {
+    if (!confirmEliminar) return;
+    const target = confirmEliminar;
+    setConfirmEliminar(null);
+    try {
+      const res = await api.eliminarAlumno({ alumno: target.nombre, salon: target.salon });
+      setToast(res.mensaje || "Alumno desactivado.");
+      await Promise.all([cargarPorSalon(), cargarInactivos()]);
+      cargarAlumnos();
+    } catch (err) {
+      setError(err.message || "No se pudo eliminar el alumno.");
+    }
+  };
+
+  const ejecutarRestaurar = async (al) => {
+    try {
+      const res = await api.restaurarAlumno({ id: al.id });
+      setToast(res.mensaje || "Alumno restaurado.");
+      await Promise.all([cargarPorSalon(), cargarInactivos()]);
+      cargarAlumnos();
+    } catch (err) {
+      setError(err.message || "No se pudo restaurar el alumno.");
     }
   };
 
@@ -349,12 +465,15 @@ export default function Students() {
             }}
           >
             {(config?.salones || []).map((s) => {
-              const activo = s === salon;
+              const activo = !verInactivos && s === salon;
               const count = alumnosPorSalon[s]?.length || 0;
               return (
                 <Box
                   key={s}
-                  onClick={() => setSalon(s)}
+                  onClick={() => {
+                    setVerInactivos(false);
+                    setSalon(s);
+                  }}
                   sx={{
                     px: 1.8,
                     py: 0.8,
@@ -387,6 +506,38 @@ export default function Students() {
                 </Box>
               );
             })}
+            <Box
+              onClick={() => setVerInactivos(true)}
+              sx={{
+                px: 1.8,
+                py: 0.8,
+                borderRadius: "10px",
+                fontSize: "0.8rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                backgroundColor: verInactivos ? "#FEF3C7" : "#F8FAFC",
+                color: verInactivos ? "#B45309" : COLORS.slate,
+                border: `1px solid ${verInactivos ? "#F59E0B" : COLORS.border}`,
+              }}
+            >
+              <span>Inactivos</span>
+              <Box
+                sx={{
+                  fontSize: "0.68rem",
+                  px: 0.8,
+                  py: 0.1,
+                  borderRadius: "6px",
+                  backgroundColor: verInactivos ? "#FDE68A" : "#E2E8F0",
+                  color: verInactivos ? "#92400E" : COLORS.navy,
+                }}
+              >
+                {inactivos.length}
+              </Box>
+            </Box>
           </Box>
 
           <Input
@@ -412,35 +563,71 @@ export default function Students() {
         </Box>
 
         {/* Tarjeta Contenedora de Lista */}
-        <Card title={`Salón ${salon}`} subtitle={`${filtrados.length} alumno(s)`}>
-          {loadingAlumnos ? (
-            <Grid container spacing={2}>
-              {[1, 2, 3, 4].map((i) => (
-                <Grid item xs={12} sm={6} key={i}>
-                  <Skeleton variant="rounded" height={68} sx={{ borderRadius: "14px" }} />
-                </Grid>
-              ))}
-            </Grid>
-          ) : filtrados.length ? (
-            <Grid container spacing={{ xs: 1.5, sm: 2 }}>
-              {filtrados.map((nombre) => (
-                <Grid item xs={12} sm={6} key={nombre}>
-                  <StudentCard nombre={nombre} salon={salon} />
-                </Grid>
-              ))}
-            </Grid>
-          ) : (
-            <Box sx={{ textAlign: "center", py: 5, px: 2 }}>
-              <SchoolRoundedIcon sx={{ fontSize: 42, color: "#CBD5E1", mb: 1 }} />
-              <Typography sx={{ color: COLORS.navy, fontWeight: 700, fontSize: "0.9rem" }}>
-                Sin resultados
-              </Typography>
-              <Typography sx={{ color: COLORS.slate, fontSize: "0.8rem", mt: 0.3 }}>
-                {search ? "Prueba cambiando el texto de búsqueda." : "Aún no hay alumnos registrados aquí."}
-              </Typography>
-            </Box>
-          )}
-        </Card>
+        {verInactivos ? (
+          <Card title="Alumnos inactivos / eliminados" subtitle={`${inactivos.length} alumno(s) para restaurar`}>
+            {inactivos.filter((a) => a.nombre.toLowerCase().includes(search.toLowerCase())).length ? (
+              <Grid container spacing={{ xs: 1.5, sm: 2 }}>
+                {inactivos
+                  .filter((a) => a.nombre.toLowerCase().includes(search.toLowerCase()))
+                  .map((al) => (
+                    <Grid item xs={12} sm={6} key={al.id}>
+                      <StudentCard
+                        nombre={al.nombre}
+                        salon={al.salon}
+                        inactivo
+                        onDetail={() => verDetalle(al.nombre, al.salon, al.id)}
+                        onEdit={() => abrirEditar(al.nombre, al.salon, al.id)}
+                        onRestore={() => ejecutarRestaurar(al)}
+                      />
+                    </Grid>
+                  ))}
+              </Grid>
+            ) : (
+              <Box sx={{ textAlign: "center", py: 5, px: 2 }}>
+                <SchoolRoundedIcon sx={{ fontSize: 42, color: "#CBD5E1", mb: 1 }} />
+                <Typography sx={{ color: COLORS.navy, fontWeight: 700, fontSize: "0.9rem" }}>
+                  No hay alumnos inactivos
+                </Typography>
+              </Box>
+            )}
+          </Card>
+        ) : (
+          <Card title={`Salón ${salon}`} subtitle={`${filtrados.length} alumno(s)`}>
+            {loadingAlumnos ? (
+              <Grid container spacing={2}>
+                {[1, 2, 3, 4].map((i) => (
+                  <Grid item xs={12} sm={6} key={i}>
+                    <Skeleton variant="rounded" height={68} sx={{ borderRadius: "14px" }} />
+                  </Grid>
+                ))}
+              </Grid>
+            ) : filtrados.length ? (
+              <Grid container spacing={{ xs: 1.5, sm: 2 }}>
+                {filtrados.map((nombre) => (
+                  <Grid item xs={12} sm={6} key={nombre}>
+                    <StudentCard
+                      nombre={nombre}
+                      salon={salon}
+                      onDetail={() => verDetalle(nombre, salon)}
+                      onEdit={() => abrirEditar(nombre, salon)}
+                      onDelete={() => setConfirmEliminar({ nombre, salon })}
+                    />
+                  </Grid>
+                ))}
+              </Grid>
+            ) : (
+              <Box sx={{ textAlign: "center", py: 5, px: 2 }}>
+                <SchoolRoundedIcon sx={{ fontSize: 42, color: "#CBD5E1", mb: 1 }} />
+                <Typography sx={{ color: COLORS.navy, fontWeight: 700, fontSize: "0.9rem" }}>
+                  Sin resultados
+                </Typography>
+                <Typography sx={{ color: COLORS.slate, fontSize: "0.8rem", mt: 0.3 }}>
+                  {search ? "Prueba cambiando el texto de búsqueda." : "Aún no hay alumnos registrados aquí."}
+                </Typography>
+              </Box>
+            )}
+          </Card>
+        )}
       </Box>
 
       {/* Columna Lateral (Abajo en celular, al lado en escritorio) */}
@@ -468,6 +655,85 @@ export default function Students() {
       >
         <StudentForm value={form} onChange={setForm} />
       </Modal>
+
+      {/* Modal Detalle Alumno */}
+      <Dialog open={Boolean(detalleAlumno)} onClose={() => setDetalleAlumno(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Detalle del alumno</DialogTitle>
+        <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 1.2 }}>
+          {detalleAlumno && (
+            <>
+              <Typography sx={{ fontWeight: 800, color: COLORS.navy }}>{detalleAlumno.nombre}</Typography>
+              <Typography sx={{ fontSize: "0.85rem", color: COLORS.slate }}>
+                <strong>Código:</strong> {detalleAlumno.codigo} · <strong>Usuario:</strong> {detalleAlumno.usuario}
+              </Typography>
+              <Typography sx={{ fontSize: "0.85rem", color: COLORS.slate }}>
+                <strong>Salón:</strong> {detalleAlumno.salon} · <strong>Tutor:</strong> {detalleAlumno.tutor || "—"}
+              </Typography>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6, mt: 0.5 }}>
+                {(detalleAlumno.cursos || []).map((c) => (
+                  <Chip key={c} label={c} size="small" sx={{ fontSize: "0.7rem", fontWeight: 700 }} />
+                ))}
+              </Box>
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDetalleAlumno(null)}>Cerrar</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Modal Editar Alumno */}
+      <Dialog open={Boolean(editTarget)} onClose={() => setEditTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Editar alumno</DialogTitle>
+        <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2 }}>
+          <TextField
+            label="Apellidos y nombres"
+            size="small"
+            fullWidth
+            value={editForm.nuevo_nombre}
+            onChange={(e) => setEditForm((p) => ({ ...p, nuevo_nombre: e.target.value }))}
+          />
+          <FormControl fullWidth size="small">
+            <InputLabel>Salón</InputLabel>
+            <Select
+              value={editForm.nuevo_salon}
+              label="Salón"
+              onChange={(e) => setEditForm((p) => ({ ...p, nuevo_salon: e.target.value }))}
+            >
+              {(config?.salones || []).map((s) => (
+                <MenuItem key={s} value={s}>{s}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <TextField
+            label="Tutor"
+            size="small"
+            fullWidth
+            value={editForm.tutor}
+            onChange={(e) => setEditForm((p) => ({ ...p, tutor: e.target.value }))}
+          />
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button variant="outline" onClick={() => setEditTarget(null)}>Cancelar</Button>
+          <Button loading={saving} onClick={guardarEdicion}>Guardar cambios</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirmación Eliminar Alumno */}
+      <Dialog open={Boolean(confirmEliminar)} onClose={() => setConfirmEliminar(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Desactivar alumno</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: "0.9rem", color: COLORS.slate }}>
+            ¿Deseas desactivar a <strong>{confirmEliminar?.nombre}</strong>? Sus notas y asistencias se conservan y podrás restaurarlo desde la pestaña <strong>Inactivos</strong>.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button variant="outline" onClick={() => setConfirmEliminar(null)}>Cancelar</Button>
+          <Button onClick={ejecutarEliminar} sx={{ backgroundColor: "#DC2626", "&:hover": { backgroundColor: "#B91C1C" } }}>
+            Sí, eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Toast Notificación */}
       <Snackbar
